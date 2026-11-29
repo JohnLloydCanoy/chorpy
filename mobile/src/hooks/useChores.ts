@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef, useId } from 'react';
 import { supabase } from '../lib/supabase';
 import { choreService, CreateChoreParams, UpdateChoreParams } from '../services/choreService';
 import { Chore } from '../types';
+import { useChoreProofActions } from './useChoreProofActions';
 
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message.trim().length > 0) {
@@ -223,18 +224,19 @@ export function useChores(householdId?: string | null) {
     setMutationError(null);
   }, []);
 
+  const { submitChoreProofOptimistic, approveChoreOptimistic, rejectChoreOptimistic } =
+    useChoreProofActions({ choresRef, setChores, setPendingIds, setMutationError });
+
   const isPartial = Object.keys(pendingIds).length > 0 || (Boolean(error) && chores.length > 0);
 
   return {
-    chores,
-    loading,
-    error,
-    isPartial,
-    pendingIds,
-    mutationError,
+    chores, loading, error, isPartial, pendingIds, mutationError,
     refetch: fetchChores,
     createChoreOptimistic,
     updateChoreOptimistic,
+    submitChoreProofOptimistic,
+    approveChoreOptimistic,
+    rejectChoreOptimistic,
     clearMutationError,
   };
 }

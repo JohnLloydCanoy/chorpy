@@ -12,9 +12,11 @@ import {
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { UserRole } from '../../types';
 import { ChoreNotificationItem } from '../../utils/notificationUtils';
+import { computeAnchoredPopoverGeometry } from '../../utils/statusBarLayout';
 import { NOTIFICATION_ROW_HEIGHT, NotificationRow } from './NotificationRow';
 
 export interface NotificationAnchorRect {
@@ -57,6 +59,7 @@ export const NotificationDropdown = React.memo(function NotificationDropdown({
   onClose,
 }: NotificationDropdownProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -71,25 +74,17 @@ export const NotificationDropdown = React.memo(function NotificationDropdown({
     };
   }, [visible, onClose]);
 
-  const geometry = useMemo(() => {
-    const horizontalMargin = spacing.md;
-    const popoverWidth = Math.max(260, Math.min(360, windowWidth - horizontalMargin * 2));
-    const top = anchor ? Math.round(anchor.y + anchor.height + spacing.xs) : 168;
-    const rawLeft = anchor
-      ? Math.round(anchor.x + anchor.width - popoverWidth)
-      : Math.round(windowWidth - popoverWidth - horizontalMargin);
-    const left = Math.max(
-      horizontalMargin,
-      Math.min(rawLeft, windowWidth - popoverWidth - horizontalMargin)
-    );
-    const maxHeight = Math.max(220, Math.min(440, windowHeight - top - spacing.lg));
-    const anchorCenterX = anchor ? anchor.x + anchor.width / 2 : left + popoverWidth - 28;
-    const caretLeft = Math.max(
-      borderRadius.lg,
-      Math.min(Math.round(anchorCenterX - left - CARET_WIDTH / 2), popoverWidth - borderRadius.lg - CARET_WIDTH)
-    );
-    return { popoverWidth, top, left, maxHeight, caretLeft };
-  }, [anchor, windowHeight, windowWidth]);
+  const geometry = useMemo(
+    () =>
+      computeAnchoredPopoverGeometry({
+        anchor,
+        windowWidth,
+        windowHeight,
+        insets,
+        caretWidth: CARET_WIDTH,
+      }),
+    [anchor, insets, windowHeight, windowWidth]
+  );
 
   const keyExtractor = useCallback((item: ChoreNotificationItem) => item.id, []);
 
@@ -131,6 +126,7 @@ export const NotificationDropdown = React.memo(function NotificationDropdown({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >

@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { SubmitChoreProofParams } from '../../hooks/useChoreProofActions';
+import { useChoreSheetProofHandlers } from '../../hooks/useChoreSheetProofHandlers';
 import { ChoreSheetMode } from '../../hooks/useChoreSheetState';
 import { CreateChoreParams, UpdateChoreParams } from '../../services/choreService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
@@ -13,6 +15,7 @@ import {
 import { SlideUpPage } from '../common/SlideUpPage';
 import { ChoreDetailReadOnlyBody } from './ChoreDetailReadOnlyBody';
 import { ChoreFormBody } from './ChoreFormBody';
+import { ChoreSheetFooter } from './ChoreSheetFooter';
 
 export interface AddChoreFormProps {
   visible: boolean;
@@ -29,6 +32,9 @@ export interface AddChoreFormProps {
   onRetryMembers: () => void;
   onSubmitChore?: (params: CreateChoreParams) => Promise<void>;
   onUpdateChore?: (params: UpdateChoreParams) => Promise<void>;
+  onSubmitProof?: (params: SubmitChoreProofParams) => Promise<void>;
+  onApproveChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -39,9 +45,10 @@ function sanitizeText(value: string): string {
 export const AddChorePageContent = React.memo(function AddChorePageContent({
   visible, mode = 'create', role = 'parent', chore = null, assignedLabel,
   initialScheduledAt, openSessionKey, householdId, childMembers, membersLoading,
-  membersError, onRetryMembers, onSubmitChore, onUpdateChore, onCancel,
+  membersError, onRetryMembers, onSubmitChore, onUpdateChore,
+  onSubmitProof, onApproveChore, onRejectChore, onCancel,
 }: AddChoreFormProps) {
-  const resolvedMode: ChoreSheetMode = role !== 'parent' ? 'view' : mode;
+  const resolvedMode: ChoreSheetMode = role !== 'parent' || chore?.status === 'approved' ? 'view' : mode;
   const isEditMode = resolvedMode === 'edit' && Boolean(chore);
 
   const [title, setTitle] = useState(() => (isEditMode && chore ? chore.title : ''));
@@ -53,14 +60,27 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
   const [scheduleTouched, setScheduleTouched] = useState(false);
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevSessionKey, setPrevSessionKey] = useState(openSessionKey);
+  const [prevChoreId, setPrevChoreId] = useState<string | null>(chore?.id ?? null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (visible !== prevVisible || openSessionKey !== prevSessionKey) {
+  const {
+    pendingProof, reviewLoading, reviewError, setReviewError,
+    resetProofReviewState, handleCapturePhoto, handleSubmitProof,
+    handleApproveChore, handleRejectChore,
+  } = useChoreSheetProofHandlers({
+    role, chore, householdId, setSubmitting, setSubmitError,
+    onSubmitProof, onApproveChore, onRejectChore, onCancel,
+  });
+
+  const currentChoreId = chore?.id ?? null;
+  if (visible !== prevVisible || openSessionKey !== prevSessionKey || currentChoreId !== prevChoreId) {
     setPrevVisible(visible);
     setPrevSessionKey(openSessionKey);
+    setPrevChoreId(currentChoreId);
+    resetProofReviewState();
     if (visible) {
       setTitle(isEditMode && chore ? chore.title : '');
       setDescription(isEditMode && chore ? chore.description ?? '' : '');
@@ -101,12 +121,13 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
   );
 
   const handleCancel = useCallback(() => {
-    if (submitting) return;
+    if (submitting || reviewLoading) return;
     setFieldError(null);
     setScheduleError(null);
     setSubmitError(null);
+    setReviewError(null);
     onCancel();
-  }, [submitting, onCancel]);
+  }, [onCancel, reviewLoading, setReviewError, submitting]);
 
   const handleSave = useCallback(async () => {
     if (role !== 'parent') return;
@@ -163,33 +184,37 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
 
   const pageTitle = resolvedMode === 'view' ? 'Chore Details' : isEditMode ? 'Edit Household Chore' : 'Add Household Chore';
   const saveLabel = isEditMode ? 'Save Changes' : 'Save Chore';
+  const canSubmitProof = Boolean(
+    resolvedMode === 'view' && chore && (chore.status === 'pending' || chore.status === 'rejected') && onSubmitProof
+  );
 
-  const footerNode =
-    resolvedMode === 'view' ? (
-      <View style={styles.footerInner}>
-        <TouchableOpacity style={styles.closeFooterButton} onPress={handleCancel} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Close chore details">
-          <Text style={styles.closeFooterText}>Close</Text>
-        </TouchableOpacity>
-      </View>
-    ) : householdId ? (
-      <View style={styles.footerInner}>
-        <TouchableOpacity
-          style={[styles.saveButton, (submitting || childMembers.length === 0) && styles.disabledButton]}
-          onPress={handleSave}
-          disabled={submitting || childMembers.length === 0}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={saveLabel}
-        >
-          {submitting ? <ActivityIndicator size="small" color={colors.textLight} /> : <Text style={styles.saveText}>{saveLabel}</Text>}
-        </TouchableOpacity>
-      </View>
-    ) : null;
+  const footerNode = (
+    <ChoreSheetFooter
+      resolvedMode={resolvedMode}
+      householdId={householdId}
+      saveLabel={saveLabel}
+      submitting={submitting}
+      reviewBusy={Boolean(reviewLoading)}
+      hasChildMembers={childMembers.length > 0}
+      canSubmitProof={canSubmitProof}
+      hasPendingProof={Boolean(pendingProof)}
+      onSave={handleSave}
+      onSubmitProof={handleSubmitProof}
+      onCancel={handleCancel}
+    />
+  );
 
   return (
-    <SlideUpPage visible={visible} title={pageTitle} onClose={handleCancel} disableClose={submitting} footer={footerNode}>
+    <SlideUpPage visible={visible} title={pageTitle} onClose={handleCancel} disableClose={submitting || Boolean(reviewLoading)} footer={footerNode}>
       {resolvedMode === 'view' && chore ? (
-        <ChoreDetailReadOnlyBody chore={chore} assignedLabel={assignedLabel || 'Assigned Child'} />
+        <ChoreDetailReadOnlyBody
+          chore={chore}
+          assignedLabel={assignedLabel || 'Assigned Child'}
+          pendingProof={pendingProof}
+          onCapturePhoto={handleCapturePhoto}
+          submitting={submitting}
+          submitError={submitError}
+        />
       ) : !householdId ? (
         <View style={styles.unlinkedContainer}>
           <View style={styles.unlinkedCard}>
@@ -199,13 +224,16 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
         </View>
       ) : (
         <ChoreFormBody
-          isEditMode={isEditMode} status={chore?.status} title={title} description={description}
+          isEditMode={isEditMode} chore={chore} status={chore?.status} title={title} description={description}
           selectedChildId={effectiveSelectedChildId} scheduledAt={schedule.scheduledAt}
           lockAt={schedule.lockAt} lockMode={schedule.lockMode} childMembers={childMembers}
           membersLoading={membersLoading} membersError={membersError} submitting={submitting}
+          reviewLoading={reviewLoading} reviewError={reviewError}
           fieldError={fieldError} scheduleError={scheduleError} submitError={submitError}
           onChangeTitle={handleTitleChange} onChangeDescription={setDescription}
           onSelectChild={handleSelectChild} onRetryMembers={onRetryMembers} onChangeSchedule={handleScheduleChange}
+          onApproveChore={onApproveChore ? handleApproveChore : undefined}
+          onRejectChore={onRejectChore ? handleRejectChore : undefined}
         />
       )}
     </SlideUpPage>
@@ -217,10 +245,4 @@ const styles = StyleSheet.create({
   unlinkedCard: { width: '100%', maxWidth: 440, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: spacing.xs },
   noticeTitle: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.mainSemiBold, color: colors.primary },
   noticeText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, lineHeight: 20 },
-  footerInner: { width: '100%', maxWidth: 640, alignSelf: 'center' },
-  saveButton: { width: '100%', minHeight: 48, backgroundColor: colors.primary, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
-  saveText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.textLight },
-  closeFooterButton: { width: '100%', minHeight: 48, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
-  closeFooterText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
-  disabledButton: { opacity: 0.5 },
 });

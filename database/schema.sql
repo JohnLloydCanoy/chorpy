@@ -73,6 +73,8 @@ create table if not exists public.chores (
     description text,
     status text check (status in ('pending', 'awaiting_approval', 'approved', 'rejected')) default 'pending' not null,
     proof_image_url text,
+    proof_uploaded_at timestamp with time zone,
+    proof_expires_at timestamp with time zone,
     scheduled_at timestamp with time zone default timezone('utc'::text, now()) not null,
     lock_at timestamp with time zone default timezone('utc'::text, now()) not null,
     lock_mode text default 'immediate' not null,
@@ -88,6 +90,74 @@ create index if not exists idx_chores_household_scheduled
 create index if not exists idx_chores_pending_lock_at
   on public.chores (assigned_child_id, lock_at)
   where status in ('pending', 'rejected');
+
+-- 6b. Daily Phone Screen Time Summaries
+create table if not exists public.screen_time_summaries (
+    id uuid primary key default uuid_generate_v4(),
+    household_id uuid not null references public.households(id) on delete cascade,
+    user_id uuid not null references public.profiles(id) on delete cascade,
+    summary_date date not null default (timezone('utc'::text, now()))::date,
+    total_minutes integer not null default 0 check (total_minutes >= 0 and total_minutes <= 1440),
+    daily_limit_minutes integer not null default 120 check (daily_limit_minutes >= 15 and daily_limit_minutes <= 1440),
+    segments jsonb not null default '[]'::jsonb check (jsonb_typeof(segments) = 'array'),
+    platform text not null default 'unknown' check (platform in ('ios', 'android', 'web', 'unknown')),
+    source text not null default 'expo-screen-time',
+    created_at timestamp with time zone not null default timezone('utc'::text, now()),
+    updated_at timestamp with time zone not null default timezone('utc'::text, now()),
+    constraint screen_time_summaries_user_date_uidx unique (user_id, summary_date)
+);
+
+create index if not exists idx_screen_time_summaries_household_date
+  on public.screen_time_summaries (household_id, summary_date desc, updated_at desc);
+
+create or replace function public.enforce_screen_time_summary_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.total_minutes := greatest(0, least(1440, coalesce(new.total_minutes, 0)));
+  new.daily_limit_minutes := greatest(15, least(1440, coalesce(new.daily_limit_minutes, 120)));
+
+  if tg_op = 'INSERT' then
+    new.created_at := timezone('utc'::text, now());
+    new.updated_at := timezone('utc'::text, now());
+    return new;
+  end if;
+
+  new.updated_at := timezone('utc'::text, now());
+  if new.household_id is distinct from old.household_id then
+    raise exception 'Screen time summary household cannot be changed.';
+  end if;
+  if new.user_id is distinct from old.user_id then
+    raise exception 'Screen time summary owner cannot be changed.';
+  end if;
+  if new.summary_date is distinct from old.summary_date then
+    raise exception 'Screen time summary date cannot be changed.';
+  end if;
+  if new.created_at is distinct from old.created_at then
+    new.created_at := old.created_at;
+  end if;
+
+  if auth.uid() is not null and auth.uid() <> old.user_id then
+    if public.get_my_role() is distinct from 'parent' then
+      raise exception 'Only household parents can update daily screen time limits.';
+    end if;
+    new.total_minutes := old.total_minutes;
+    new.segments := old.segments;
+    new.platform := old.platform;
+    new.source := old.source;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_screen_time_summary_guard on public.screen_time_summaries;
+create trigger on_screen_time_summary_guard
+  before insert or update on public.screen_time_summaries
+  for each row execute function public.enforce_screen_time_summary_guard();
 
 create or replace function public.get_my_role()
 returns text
@@ -118,6 +188,15 @@ begin
 
   if new.household_id is distinct from old.household_id then
     raise exception 'Chore household cannot be changed.';
+  end if;
+
+  if new.proof_image_url is null or trim(new.proof_image_url) = '' then
+    new.proof_image_url := null;
+    new.proof_uploaded_at := null;
+    new.proof_expires_at := null;
+  elsif new.proof_image_url is distinct from old.proof_image_url then
+    new.proof_uploaded_at := timezone('utc'::text, now());
+    new.proof_expires_at := timezone('utc'::text, now()) + interval '3 hours';
   end if;
 
   if auth.uid() is not null then
@@ -511,12 +590,14 @@ grant execute on function public.get_my_household_id() to authenticated;
 alter publication supabase_realtime add table public.profiles;
 alter publication supabase_realtime add table public.chores;
 alter publication supabase_realtime add table public.devices;
+alter publication supabase_realtime add table public.screen_time_summaries;
 
 -- 10. Base Row Level Security (RLS) Policies
 alter table public.households enable row level security;
 alter table public.profiles enable row level security;
 alter table public.devices enable row level security;
 alter table public.chores enable row level security;
+alter table public.screen_time_summaries enable row level security;
 
 drop policy if exists "Allow users to read their own profile" on public.profiles;
 drop policy if exists "Allow household members to read co-member profiles" on public.profiles;
@@ -671,3 +752,142 @@ create policy "Allow child to register own device"
   on public.devices for insert
   to authenticated
   with check (child_id = auth.uid());
+
+drop policy if exists "Allow household parents or owner to read screen time summaries" on public.screen_time_summaries;
+create policy "Allow household parents or owner to read screen time summaries"
+  on public.screen_time_summaries for select
+  to authenticated
+  using (
+    user_id = auth.uid()
+    or (
+      household_id is not null
+      and household_id = public.get_my_household_id()
+      and public.get_my_role() = 'parent'
+    )
+  );
+
+drop policy if exists "Allow user to insert own screen time summary" on public.screen_time_summaries;
+create policy "Allow user to insert own screen time summary"
+  on public.screen_time_summaries for insert
+  to authenticated
+  with check (
+    user_id = auth.uid()
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow user to update own screen time summary" on public.screen_time_summaries;
+create policy "Allow user to update own screen time summary"
+  on public.screen_time_summaries for update
+  to authenticated
+  using (
+    user_id = auth.uid()
+    and household_id = public.get_my_household_id()
+  )
+  with check (
+    user_id = auth.uid()
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow household parent to update child screen time limit" on public.screen_time_summaries;
+create policy "Allow household parent to update child screen time limit"
+  on public.screen_time_summaries for update
+  to authenticated
+  using (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  )
+  with check (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+-- 11. Chore Photo Proofs Storage Bucket ('chore-proofs') & 3-Hour TTL Cleanup
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'chore-proofs',
+  'chore-proofs',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Allow household members to read chore proofs" on storage.objects;
+create policy "Allow household members to read chore proofs"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and (
+      public.get_my_role() = 'parent'
+      or exists (
+        select 1
+        from public.chores c
+        where c.id::text = (storage.foldername(name))[2]
+          and c.household_id = public.get_my_household_id()
+          and c.assigned_child_id = auth.uid()
+      )
+    )
+  );
+
+drop policy if exists "Allow assigned child to upload chore proofs" on storage.objects;
+create policy "Allow assigned child to upload chore proofs"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and exists (
+      select 1
+      from public.chores c
+      where c.id::text = (storage.foldername(name))[2]
+        and c.household_id = public.get_my_household_id()
+        and c.assigned_child_id = auth.uid()
+        and c.status in ('pending', 'rejected')
+    )
+  );
+
+drop policy if exists "Allow household parent or uploader to delete chore proofs" on storage.objects;
+create policy "Allow household parent or uploader to delete chore proofs"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and (
+      public.get_my_role() = 'parent'
+      or owner = auth.uid()
+    )
+  );
+
+create or replace function public.cleanup_expired_chore_proofs()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cleared integer;
+begin
+  update public.chores
+    set proof_image_url = null,
+        proof_uploaded_at = null,
+        proof_expires_at = null
+    where proof_image_url is not null
+      and proof_expires_at is not null
+      and proof_expires_at <= timezone('utc'::text, now());
+
+  get diagnostics v_cleared = row_count;
+  return v_cleared;
+end;
+$$;
+
+revoke all on function public.cleanup_expired_chore_proofs() from public;

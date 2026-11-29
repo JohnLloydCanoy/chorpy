@@ -354,3 +354,340 @@ create policy "Allow child or household parent to update devices"
       )
     )
   );
+
+-- ================================================================
+-- CHORPY INCREMENTAL MIGRATION: SCREEN TIME SUMMARIES SYNC & RLS
+-- Idempotent: Safe to paste and re-run in the Supabase SQL Editor.
+-- ================================================================
+
+-- 1. Create public.screen_time_summaries for daily phone screen time tracking
+create table if not exists public.screen_time_summaries (
+    id uuid primary key default uuid_generate_v4(),
+    household_id uuid not null references public.households(id) on delete cascade,
+    user_id uuid not null references public.profiles(id) on delete cascade,
+    summary_date date not null default (timezone('utc'::text, now()))::date,
+    total_minutes integer not null default 0 check (total_minutes >= 0 and total_minutes <= 1440),
+    daily_limit_minutes integer not null default 120 check (daily_limit_minutes >= 15 and daily_limit_minutes <= 1440),
+    segments jsonb not null default '[]'::jsonb check (jsonb_typeof(segments) = 'array'),
+    platform text not null default 'unknown' check (platform in ('ios', 'android', 'web', 'unknown')),
+    source text not null default 'expo-screen-time',
+    created_at timestamp with time zone not null default timezone('utc'::text, now()),
+    updated_at timestamp with time zone not null default timezone('utc'::text, now()),
+    constraint screen_time_summaries_user_date_uidx unique (user_id, summary_date)
+);
+
+create index if not exists idx_screen_time_summaries_household_date
+  on public.screen_time_summaries (household_id, summary_date desc, updated_at desc);
+
+-- 2. BEFORE INSERT OR UPDATE guard: freezes immutable keys, clamps durations,
+--    and prevents parents from overwriting another member's raw usage payload
+create or replace function public.enforce_screen_time_summary_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.total_minutes := greatest(0, least(1440, coalesce(new.total_minutes, 0)));
+  new.daily_limit_minutes := greatest(15, least(1440, coalesce(new.daily_limit_minutes, 120)));
+
+  if tg_op = 'INSERT' then
+    new.created_at := timezone('utc'::text, now());
+    new.updated_at := timezone('utc'::text, now());
+    return new;
+  end if;
+
+  new.updated_at := timezone('utc'::text, now());
+  if new.household_id is distinct from old.household_id then
+    raise exception 'Screen time summary household cannot be changed.';
+  end if;
+  if new.user_id is distinct from old.user_id then
+    raise exception 'Screen time summary owner cannot be changed.';
+  end if;
+  if new.summary_date is distinct from old.summary_date then
+    raise exception 'Screen time summary date cannot be changed.';
+  end if;
+  if new.created_at is distinct from old.created_at then
+    new.created_at := old.created_at;
+  end if;
+
+  if auth.uid() is not null and auth.uid() <> old.user_id then
+    if public.get_my_role() is distinct from 'parent' then
+      raise exception 'Only household parents can update daily screen time limits.';
+    end if;
+    new.total_minutes := old.total_minutes;
+    new.segments := old.segments;
+    new.platform := old.platform;
+    new.source := old.source;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_screen_time_summary_guard on public.screen_time_summaries;
+create trigger on_screen_time_summary_guard
+  before insert or update on public.screen_time_summaries
+  for each row execute function public.enforce_screen_time_summary_guard();
+
+-- 3. Publish public.screen_time_summaries to Supabase Realtime (Idempotent)
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'screen_time_summaries'
+  ) then
+    alter publication supabase_realtime add table public.screen_time_summaries;
+  end if;
+end;
+$$;
+
+-- 4. Fail-closed RLS on public.screen_time_summaries
+alter table public.screen_time_summaries enable row level security;
+
+drop policy if exists "Allow household parents or owner to read screen time summaries" on public.screen_time_summaries;
+create policy "Allow household parents or owner to read screen time summaries"
+  on public.screen_time_summaries for select
+  to authenticated
+  using (
+    user_id = auth.uid()
+    or (
+      household_id is not null
+      and household_id = public.get_my_household_id()
+      and public.get_my_role() = 'parent'
+    )
+  );
+
+drop policy if exists "Allow user to insert own screen time summary" on public.screen_time_summaries;
+create policy "Allow user to insert own screen time summary"
+  on public.screen_time_summaries for insert
+  to authenticated
+  with check (
+    user_id = auth.uid()
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow user to update own screen time summary" on public.screen_time_summaries;
+create policy "Allow user to update own screen time summary"
+  on public.screen_time_summaries for update
+  to authenticated
+  using (
+    user_id = auth.uid()
+    and household_id = public.get_my_household_id()
+  )
+  with check (
+    user_id = auth.uid()
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow household parent to update child screen time limit" on public.screen_time_summaries;
+create policy "Allow household parent to update child screen time limit"
+  on public.screen_time_summaries for update
+  to authenticated
+  using (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  )
+  with check (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+-- ================================================================
+-- CHORPY INCREMENTAL MIGRATION: CHORE PHOTO PROOFS BUCKET & 3-HOUR TTL
+-- Idempotent: Safe to paste and re-run in the Supabase SQL Editor.
+-- ================================================================
+
+-- 1. Track upload & 3-hour expiration timestamps on public.chores
+alter table public.chores
+  add column if not exists proof_uploaded_at timestamp with time zone,
+  add column if not exists proof_expires_at timestamp with time zone;
+
+-- 2. Update enforce_chore_update_guard() so proof timestamps auto-stamp a 3-hour TTL
+--    whenever proof_image_url is set or replaced, and clear when proof_image_url is NULL
+create or replace function public.enforce_chore_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+begin
+  new.updated_at := timezone('utc'::text, now());
+
+  if new.household_id is distinct from old.household_id then
+    raise exception 'Chore household cannot be changed.';
+  end if;
+
+  if new.proof_image_url is null or trim(new.proof_image_url) = '' then
+    new.proof_image_url := null;
+    new.proof_uploaded_at := null;
+    new.proof_expires_at := null;
+  elsif new.proof_image_url is distinct from old.proof_image_url then
+    new.proof_uploaded_at := timezone('utc'::text, now());
+    new.proof_expires_at := timezone('utc'::text, now()) + interval '3 hours';
+  end if;
+
+  if auth.uid() is not null then
+    v_role := public.get_my_role();
+    if v_role is distinct from 'parent' then
+      if new.title is distinct from old.title
+        or new.description is distinct from old.description
+        or new.assigned_child_id is distinct from old.assigned_child_id
+        or new.scheduled_at is distinct from old.scheduled_at
+        or new.lock_at is distinct from old.lock_at
+        or new.lock_mode is distinct from old.lock_mode
+        or new.created_at is distinct from old.created_at
+      then
+        raise exception 'Only parents and co-parents can edit chore details.';
+      end if;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_chore_before_update_guard on public.chores;
+create trigger on_chore_before_update_guard
+  before update on public.chores
+  for each row execute function public.enforce_chore_update_guard();
+
+-- 3. Create private 'chore-proofs' Storage bucket (5 MB max, JPEG/PNG/WebP only)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'chore-proofs',
+  'chore-proofs',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- 4. Household-scoped Storage RLS policies on storage.objects for 'chore-proofs'
+--    Expected object path format: <household_id>/<chore_id>/<filename>
+drop policy if exists "Allow household members to read chore proofs" on storage.objects;
+create policy "Allow household members to read chore proofs"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and (
+      public.get_my_role() = 'parent'
+      or exists (
+        select 1
+        from public.chores c
+        where c.id::text = (storage.foldername(name))[2]
+          and c.household_id = public.get_my_household_id()
+          and c.assigned_child_id = auth.uid()
+      )
+    )
+  );
+
+drop policy if exists "Allow assigned child to upload chore proofs" on storage.objects;
+create policy "Allow assigned child to upload chore proofs"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and exists (
+      select 1
+      from public.chores c
+      where c.id::text = (storage.foldername(name))[2]
+        and c.household_id = public.get_my_household_id()
+        and c.assigned_child_id = auth.uid()
+        and c.status in ('pending', 'rejected')
+    )
+  );
+
+drop policy if exists "Allow household parent or uploader to delete chore proofs" on storage.objects;
+create policy "Allow household parent or uploader to delete chore proofs"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chore-proofs'
+    and (storage.foldername(name))[1] = public.get_my_household_id()::text
+    and (
+      public.get_my_role() = 'parent'
+      or owner = auth.uid()
+    )
+  );
+
+-- 5. 3-Hour Proof Expiration Cleanup Function & Safe pg_cron Schedule
+--    Note: Supabase blocks raw SQL `DELETE FROM storage.objects` (which would orphan S3 blobs),
+--    so SQL clears expired chore proof references after 3 hours and the mobile app / Edge Function
+--    removes the corresponding Storage object via the Supabase Storage API.
+create or replace function public.cleanup_expired_chore_proofs()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cleared integer;
+begin
+  update public.chores
+    set proof_image_url = null,
+        proof_uploaded_at = null,
+        proof_expires_at = null
+    where proof_image_url is not null
+      and proof_expires_at is not null
+      and proof_expires_at <= timezone('utc'::text, now());
+
+  get diagnostics v_cleared = row_count;
+  return v_cleared;
+end;
+$$;
+
+revoke all on function public.cleanup_expired_chore_proofs() from public;
+
+do $$
+declare
+  v_job_id bigint;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    select jobid into v_job_id
+      from cron.job
+      where jobname = 'chorpy-expire-chore-proofs-3h'
+      limit 1;
+
+    if v_job_id is not null then
+      perform cron.unschedule(v_job_id);
+    end if;
+
+    perform cron.schedule(
+      'chorpy-expire-chore-proofs-3h',
+      '*/15 * * * *',
+      $cron$select public.cleanup_expired_chore_proofs();$cron$
+    );
+  end if;
+exception
+  when others then
+    raise notice 'Skipping pg_cron schedule setup (%). Enable pg_cron extension to run automated 15-minute cleanup.', sqlerrm;
+end;
+$$;
+
+-- Optional Edge Function + pg_net Storage Blob Purge Template (uncomment if deploying an Edge Function):
+-- select cron.schedule(
+--   'chorpy-purge-chore-proof-blobs-3h',
+--   '*/15 * * * *',
+--   $$
+--   select net.http_post(
+--     url := 'https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/cleanup-expired-chore-proofs',
+--     headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer <YOUR_SERVICE_ROLE_KEY>')
+--   );
+--   $$
+-- );

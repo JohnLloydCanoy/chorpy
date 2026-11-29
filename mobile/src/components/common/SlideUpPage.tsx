@@ -1,18 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
-  Animated,
-  BackHandler,
-  Easing,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
+  AccessibilityInfo, Animated, BackHandler, Easing, KeyboardAvoidingView,
+  Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useAdaptiveStatusBar } from '../../hooks/useAdaptiveStatusBar';
 import { colors, iconSizes, spacing, typography } from '../../theme';
 
 export interface SlideUpPageProps {
@@ -56,7 +48,25 @@ export const SlideUpPage = React.memo(function SlideUpPage({
   footer,
 }: SlideUpPageProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const { insets, statusBarHeight } = useAdaptiveStatusBar({
+    backgroundColor: colors.surface,
+    syncSystemBar: false,
+  });
   const slideDistance = Math.max(windowHeight, 600);
+
+  const headerInsetStyle = useMemo(
+    () => ({
+      paddingTop: statusBarHeight,
+      paddingLeft: Math.max(spacing.sm, insets.left),
+      paddingRight: Math.max(spacing.sm, insets.right),
+    }),
+    [insets.left, insets.right, statusBarHeight]
+  );
+
+  const footerInsetStyle = useMemo(
+    () => ({ paddingBottom: spacing.sm + insets.bottom }),
+    [insets.bottom]
+  );
 
   const [rendered, setRendered] = useState(visible);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -154,7 +164,7 @@ export const SlideUpPage = React.memo(function SlideUpPage({
       style={[styles.overlay, { transform: [{ translateY }] }]}
       accessibilityViewIsModal
     >
-      <View style={styles.header}>
+      <View style={[styles.header, headerInsetStyle]}>
         <TouchableOpacity
           style={[styles.backButton, disableClose && styles.backButtonDisabled]}
           onPress={onClose}
@@ -177,7 +187,7 @@ export const SlideUpPage = React.memo(function SlideUpPage({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <View style={styles.flexFill}>{children}</View>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? <View style={[styles.footer, footerInsetStyle]}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </Animated.View>
   );
@@ -200,7 +210,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingHorizontal: spacing.sm,
     minHeight: 56,
   },
   backButton: {
@@ -230,6 +239,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.sm,
   },
 });

@@ -3,8 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
+import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
-import { UserRole } from '../types';
+import { Chore, UserRole } from '../types';
 import { FloatingAddButton } from '../components/common/FloatingAddButton';
 import { AddChoreForm } from '../components/family/AddChoreForm';
 import { ChoreTable } from '../components/family/ChoreTable';
@@ -25,6 +26,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     userId,
     displayName,
     visibleChores,
+    notificationChores,
     childMembers,
     memberNameMap,
     loading,
@@ -35,6 +37,9 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     refetch,
     createChoreOptimistic,
     updateChoreOptimistic,
+    submitChoreProofOptimistic,
+    approveChoreOptimistic,
+    rejectChoreOptimistic,
     clearMutationError,
     members,
     membersLoading,
@@ -94,6 +99,27 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     [updateChoreOptimistic]
   );
 
+  const handleSubmitProof = useCallback(
+    async (params: SubmitChoreProofParams) => {
+      await submitChoreProofOptimistic(params);
+    },
+    [submitChoreProofOptimistic]
+  );
+
+  const handleApproveChore = useCallback(
+    async (chore: Chore) => {
+      await approveChoreOptimistic(chore);
+    },
+    [approveChoreOptimistic]
+  );
+
+  const handleRejectChore = useCallback(
+    async (chore: Chore) => {
+      await rejectChoreOptimistic(chore);
+    },
+    [rejectChoreOptimistic]
+  );
+
   const selectedAssignedLabel = selectedChore
     ? memberNameMap[selectedChore.assigned_child_id] || 'Assigned Child'
     : undefined;
@@ -111,7 +137,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
 
           <HomeHeaderActions
             role={effectiveRole}
-            chores={visibleChores}
+            chores={notificationChores}
             memberNameMap={memberNameMap}
             loading={loading}
             error={error}
@@ -190,6 +216,9 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         onRetryMembers={refetchMembers}
         onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
         onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
+        onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
+        onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
+        onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
         onCancel={closeSheet}
       />
 

@@ -1,13 +1,15 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { borderRadius, colors, spacing, typography } from '../../theme';
-import { ChoreLockMode, ChoreStatus, Profile } from '../../types';
+import { Chore, ChoreLockMode, ChoreStatus, Profile } from '../../types';
 import { CHORE_STATUS_LABELS } from '../calendar/calendarUtils';
 import { ChildMemberPicker } from './ChildMemberPicker';
+import { ChoreProofSection } from './ChoreProofSection';
 import { ChoreScheduleSection } from './ChoreScheduleSection';
 
 export interface ChoreFormBodyProps {
   isEditMode: boolean;
+  chore?: Chore | null;
   status?: ChoreStatus;
   title: string;
   description: string;
@@ -19,6 +21,8 @@ export interface ChoreFormBodyProps {
   membersLoading: boolean;
   membersError: string | null;
   submitting: boolean;
+  reviewLoading?: 'approve' | 'reject' | null;
+  reviewError?: string | null;
   fieldError: string | null;
   scheduleError: string | null;
   submitError: string | null;
@@ -27,30 +31,18 @@ export interface ChoreFormBodyProps {
   onSelectChild: (id: string) => void;
   onRetryMembers: () => void;
   onChangeSchedule: (scheduledAt: Date, lockAt: Date, lockMode: ChoreLockMode) => void;
+  onApproveChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore) => Promise<void>;
 }
 
 export const ChoreFormBody = React.memo(function ChoreFormBody({
-  isEditMode,
-  status,
-  title,
-  description,
-  selectedChildId,
-  scheduledAt,
-  lockAt,
-  lockMode,
-  childMembers,
-  membersLoading,
-  membersError,
-  submitting,
-  fieldError,
-  scheduleError,
-  submitError,
-  onChangeTitle,
-  onChangeDescription,
-  onSelectChild,
-  onRetryMembers,
-  onChangeSchedule,
+  isEditMode, chore, status, title, description, selectedChildId, scheduledAt, lockAt, lockMode,
+  childMembers, membersLoading, membersError, submitting, reviewLoading = null, reviewError,
+  fieldError, scheduleError, submitError, onChangeTitle, onChangeDescription, onSelectChild,
+  onRetryMembers, onChangeSchedule, onApproveChore, onRejectChore,
 }: ChoreFormBodyProps) {
+  const formBusy = submitting || Boolean(reviewLoading);
+  const showProofReview = isEditMode && Boolean(chore && (chore.proof_image_url || chore.status === 'awaiting_approval'));
   const badgeStyle =
     status === 'approved'
       ? styles.badgeApproved
@@ -88,6 +80,18 @@ export const ChoreFormBody = React.memo(function ChoreFormBody({
           </View>
         ) : null}
 
+        {showProofReview && chore ? (
+          <ChoreProofSection
+            role="parent"
+            chore={chore}
+            submitting={submitting}
+            onApproveChore={onApproveChore}
+            onRejectChore={onRejectChore}
+            reviewLoading={reviewLoading}
+            reviewError={reviewError}
+          />
+        ) : null}
+
         <Text style={styles.label}>Chore Title</Text>
         <TextInput
           style={styles.input}
@@ -96,7 +100,7 @@ export const ChoreFormBody = React.memo(function ChoreFormBody({
           placeholder="e.g., Clean study desk"
           placeholderTextColor={colors.textMuted}
           maxLength={100}
-          editable={!submitting}
+          editable={!formBusy}
           accessibilityLabel="Chore title"
         />
 
@@ -109,7 +113,7 @@ export const ChoreFormBody = React.memo(function ChoreFormBody({
           placeholderTextColor={colors.textMuted}
           multiline
           maxLength={240}
-          editable={!submitting}
+          editable={!formBusy}
           accessibilityLabel="Chore instructions"
         />
 
@@ -127,7 +131,7 @@ export const ChoreFormBody = React.memo(function ChoreFormBody({
           scheduledAt={scheduledAt}
           lockAt={lockAt}
           lockMode={lockMode}
-          disabled={submitting}
+          disabled={formBusy}
           error={scheduleError}
           onChangeSchedule={onChangeSchedule}
         />

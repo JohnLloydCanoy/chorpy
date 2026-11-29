@@ -48,9 +48,17 @@ export interface Chore {
   description: string | null;
   status: ChoreStatus;
   proof_image_url: string | null;
+  proof_uploaded_at?: string | null;
+  proof_expires_at?: string | null;
   scheduled_at: string;
   lock_at: string;
   lock_mode: ChoreLockMode;
   created_at: string;
   updated_at: string;
+}
+
+export interface PendingChoreProof {
+  uri: string;
+  base64: string;
+  mimeType: string;
 }

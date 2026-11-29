@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCountdown, useHouseholdPin } from '../../hooks/useHouseholdPin';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { UserRole } from '../../types';
+import { ALL_SAFE_AREA_EDGES, getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
 
 interface InviteFamilyModalProps {
   visible: boolean;
@@ -36,6 +38,18 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
     }
   }, [visible, householdId, loadHousehold]);
 
+  const insets = useSafeAreaInsets();
+  const backdropPaddingStyle = useMemo(
+    () =>
+      getSafeAreaEdgePadding(insets, ALL_SAFE_AREA_EDGES, {
+        top: spacing.lg,
+        bottom: spacing.lg,
+        left: spacing.lg,
+        right: spacing.lg,
+      }),
+    [insets]
+  );
+
   const handleClose = useCallback(() => {
     if (isRegenerating) return;
     onClose();
@@ -54,8 +68,8 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
     : 'Regenerate PIN';
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={styles.modalBackdrop}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={handleClose}>
+      <View style={[styles.modalBackdrop, backdropPaddingStyle]}>
         <View style={styles.modalCard} accessibilityViewIsModal>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Invite Family</Text>
@@ -178,7 +192,7 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
 });
 
 const styles = StyleSheet.create({
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.55)' },
   modalCard: { width: '100%', maxWidth: 420, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   modalHeader: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.background },
   modalTitle: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.mainSemiBold, color: colors.text, textAlign: 'center' },

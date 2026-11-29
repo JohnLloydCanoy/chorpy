@@ -1,8 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, View, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { FlyingBirdIllustration } from '../components/common/FlyingBirdIllustration';
+import { SafeAreaScreen } from '../components/common/SafeAreaScreen';
 import { colors, spacing, borderRadius, typography } from '../theme';
 
+const SAFE_ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
 const primaryBgImage = require('../../assets/Background-of-Primary-Color.png');
 
 interface AppLoaderScreenProps {
@@ -28,67 +30,73 @@ export default function AppLoaderScreen({
   onExitDemo,
 }: AppLoaderScreenProps) {
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        <FlyingBirdIllustration />
-        <Text style={styles.title}>Chorpy</Text>
-        <Text style={styles.subtitle}>Household Chore & Digital Wellbeing</Text>
+    <SafeAreaScreen
+      edges={SAFE_ALL_EDGES}
+      backgroundColor={colors.background}
+      syncSystemBar={false}
+    >
+      <View style={styles.container}>
+        <View style={styles.content}>
+          <FlyingBirdIllustration />
+          <Text style={styles.title}>Chorpy</Text>
+          <Text style={styles.subtitle}>Household Chore & Digital Wellbeing</Text>
 
-        {error ? (
-          <View style={styles.errorBox}>
-            <View style={styles.errorBadge}>
-              <Text style={styles.errorBadgeText}>!</Text>
-            </View>
-            <Text style={styles.errorTitle}>Connection Notice</Text>
-            <Text style={styles.errorMessage}>{error}</Text>
-            {onRetry ? (
-              <TouchableOpacity
-                style={styles.retryButton}
-                onPress={onRetry}
-                accessibilityRole="button"
-                accessibilityLabel="Retry connection to Supabase"
-              >
-                <Image source={primaryBgImage} style={styles.retryButtonBgImage} resizeMode="cover" />
-                <Text style={styles.retryButtonText}>Retry</Text>
-              </TouchableOpacity>
-            ) : null}
-            {secondaryActionLabel && onSecondaryAction ? (
-              <TouchableOpacity
-                style={styles.secondaryActionButton}
-                onPress={onSecondaryAction}
-                accessibilityRole="button"
-                accessibilityLabel={secondaryActionLabel}
-              >
-                <Text style={styles.secondaryActionText}>{secondaryActionLabel}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : (
-          <View style={styles.loaderBox}>
-            <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
-            <Text style={styles.loadingMessage}>{message}</Text>
-            {subMessage ? <Text style={styles.subMessage}>{subMessage}</Text> : null}
-
-            {demoStatusText ? (
-              <View style={styles.demoStatusBox} accessibilityLiveRegion="polite">
-                <Text style={styles.demoStatusText}>{demoStatusText}</Text>
+          {error ? (
+            <View style={styles.errorBox}>
+              <View style={styles.errorBadge}>
+                <Text style={styles.errorBadgeText}>!</Text>
               </View>
-            ) : null}
+              <Text style={styles.errorTitle}>Connection Notice</Text>
+              <Text style={styles.errorMessage}>{error}</Text>
+              {onRetry ? (
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  onPress={onRetry}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry connection to Supabase"
+                >
+                  <Image source={primaryBgImage} style={styles.retryButtonBgImage} resizeMode="cover" />
+                  <Text style={styles.retryButtonText}>Retry</Text>
+                </TouchableOpacity>
+              ) : null}
+              {secondaryActionLabel && onSecondaryAction ? (
+                <TouchableOpacity
+                  style={styles.secondaryActionButton}
+                  onPress={onSecondaryAction}
+                  accessibilityRole="button"
+                  accessibilityLabel={secondaryActionLabel}
+                >
+                  <Text style={styles.secondaryActionText}>{secondaryActionLabel}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.loaderBox}>
+              <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
+              <Text style={styles.loadingMessage}>{message}</Text>
+              {subMessage ? <Text style={styles.subMessage}>{subMessage}</Text> : null}
 
-            {onExitDemo ? (
-              <TouchableOpacity
-                style={styles.exitDemoButton}
-                onPress={onExitDemo}
-                accessibilityRole="button"
-                accessibilityLabel="Exit splash screen demo"
-              >
-                <Text style={styles.exitDemoText}>Exit Demo</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        )}
+              {demoStatusText ? (
+                <View style={styles.demoStatusBox} accessibilityLiveRegion="polite">
+                  <Text style={styles.demoStatusText}>{demoStatusText}</Text>
+                </View>
+              ) : null}
+
+              {onExitDemo ? (
+                <TouchableOpacity
+                  style={styles.exitDemoButton}
+                  onPress={onExitDemo}
+                  accessibilityRole="button"
+                  accessibilityLabel="Exit splash screen demo"
+                >
+                  <Text style={styles.exitDemoText}>Exit Demo</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
+        </View>
       </View>
-    </View>
+    </SafeAreaScreen>
   );
 }
 

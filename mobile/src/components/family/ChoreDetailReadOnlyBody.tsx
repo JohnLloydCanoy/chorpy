@@ -1,12 +1,17 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { borderRadius, colors, spacing, typography } from '../../theme';
-import { Chore, ChoreLockMode } from '../../types';
+import { Chore, ChoreLockMode, PendingChoreProof } from '../../types';
 import { CHORE_STATUS_LABELS, formatEventDateTime } from '../calendar/calendarUtils';
+import { ChoreProofSection } from './ChoreProofSection';
 
 export interface ChoreDetailReadOnlyBodyProps {
   chore: Chore;
   assignedLabel: string;
+  pendingProof?: PendingChoreProof | null;
+  onCapturePhoto?: (proof: PendingChoreProof) => void;
+  submitting?: boolean;
+  submitError?: string | null;
 }
 
 const LOCK_MODE_LABELS: Record<ChoreLockMode, string> = {
@@ -29,11 +34,16 @@ function parseValidDate(iso?: string | null, fallbackIso?: string): Date {
 export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBody({
   chore,
   assignedLabel,
+  pendingProof,
+  onCapturePhoto,
+  submitting = false,
+  submitError,
 }: ChoreDetailReadOnlyBodyProps) {
   const scheduledDate = parseValidDate(chore.scheduled_at, chore.created_at);
   const lockDate = parseValidDate(chore.lock_at, chore.scheduled_at || chore.created_at);
+  const isApproved = chore.status === 'approved';
   const isLockUrgent =
-    chore.status !== 'approved' &&
+    !isApproved &&
     (chore.lock_mode === 'immediate' || lockDate.getTime() <= Date.now());
 
   const badgeStyle =
@@ -68,7 +78,7 @@ export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBo
       <View style={styles.container}>
         <View style={styles.heroCard}>
           <View style={styles.statusHeader}>
-            <Text style={styles.eyebrow}>Assigned Task</Text>
+            <Text style={styles.eyebrow}>{isApproved ? 'Completed Chore' : 'Assigned Task'}</Text>
             <View style={[styles.badge, badgeStyle]}>
               <Text style={[styles.badgeText, badgeTextStyle]}>
                 {CHORE_STATUS_LABELS[chore.status]}
@@ -106,9 +116,22 @@ export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBo
           </View>
         </View>
 
+        {!isApproved ? (
+          <ChoreProofSection
+            role="child"
+            chore={chore}
+            pendingProof={pendingProof}
+            onCapturePhoto={onCapturePhoto}
+            submitting={submitting}
+            submitError={submitError}
+          />
+        ) : null}
+
         <View style={styles.infoNote}>
           <Text style={styles.infoNoteText}>
-            Only parents and co-parents can edit household chores.
+            {isApproved
+              ? 'This chore has been approved and archived from active lists.'
+              : 'Only parents and co-parents can edit household chores.'}
           </Text>
         </View>
       </View>

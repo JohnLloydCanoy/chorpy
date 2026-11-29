@@ -1,26 +1,35 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
-import { UserRole } from '../types';
+import { Chore, UserRole } from '../types';
+import { HomeViewMode } from '../types/screenTime';
+import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
+import { useScreenTime } from '../hooks/useScreenTime';
 import { ChoreCalendarView } from '../components/calendar/ChoreCalendarView';
 import { FloatingAddButton } from '../components/common/FloatingAddButton';
 import { AddChoreForm } from '../components/family/AddChoreForm';
+import { HomeFloatingSwitch } from '../components/home/HomeFloatingSwitch';
 import { HomeHeaderActions } from '../components/home/HomeHeaderActions';
+import { ScreenTimePieChart } from '../components/home/ScreenTimePieChart';
 
 interface HomeScreenProps {
   role?: UserRole;
 }
 
 export default function HomeScreen({ role }: HomeScreenProps) {
+  const [activeView, setActiveView] = useState<HomeViewMode>('home');
+
   const {
     effectiveRole,
     householdId,
     hasHousehold,
+    userId,
     displayName,
     visibleChores,
+    notificationChores,
     childMembers,
     memberNameMap,
     loading,
@@ -31,11 +40,21 @@ export default function HomeScreen({ role }: HomeScreenProps) {
     refetch,
     createChoreOptimistic,
     updateChoreOptimistic,
+    submitChoreProofOptimistic,
+    approveChoreOptimistic,
+    rejectChoreOptimistic,
     clearMutationError,
     membersLoading,
     membersError,
     refetchMembers,
   } = useHouseholdChoreData(role);
+
+  const screenTime = useScreenTime({
+    role: effectiveRole,
+    householdId,
+    userId,
+    childMembers,
+  });
 
   const {
     isOpen,
@@ -66,9 +85,39 @@ export default function HomeScreen({ role }: HomeScreenProps) {
     [updateChoreOptimistic]
   );
 
+  const handleSubmitProof = useCallback(
+    async (params: SubmitChoreProofParams) => {
+      await submitChoreProofOptimistic(params);
+    },
+    [submitChoreProofOptimistic]
+  );
+
+  const handleApproveChore = useCallback(
+    async (chore: Chore) => {
+      await approveChoreOptimistic(chore);
+    },
+    [approveChoreOptimistic]
+  );
+
+  const handleRejectChore = useCallback(
+    async (chore: Chore) => {
+      await rejectChoreOptimistic(chore);
+    },
+    [rejectChoreOptimistic]
+  );
+
   const selectedAssignedLabel = selectedChore
     ? memberNameMap[selectedChore.assigned_child_id] || 'Assigned Child'
     : undefined;
+
+  const headerTitle =
+    activeView === 'home'
+      ? effectiveRole === 'parent'
+        ? 'Screen Time'
+        : 'My Screen Time'
+      : effectiveRole === 'parent'
+      ? 'Household Calendar'
+      : 'My Chore Calendar';
 
   return (
     <View style={styles.screenWrapper}>
@@ -76,7 +125,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
         <View style={styles.header}>
           <View style={styles.headerTextBlock}>
             <Text style={styles.title} numberOfLines={1}>
-              {effectiveRole === 'parent' ? 'Household Calendar' : 'My Chore Calendar'}
+              {headerTitle}
             </Text>
             <Text style={styles.subtitle} numberOfLines={1}>
               Hello, {displayName}
@@ -85,7 +134,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
 
           <HomeHeaderActions
             role={effectiveRole}
-            chores={visibleChores}
+            chores={notificationChores}
             memberNameMap={memberNameMap}
             loading={loading}
             error={error}
@@ -96,24 +145,47 @@ export default function HomeScreen({ role }: HomeScreenProps) {
           />
         </View>
 
-        <View style={styles.calendarSection}>
-          <ChoreCalendarView
-            chores={visibleChores}
-            role={effectiveRole}
-            loading={loading}
-            error={error}
-            isPartial={isPartial}
-            mutationError={mutationError}
-            pendingIds={pendingIds}
-            memberNameMap={memberNameMap}
-            hasHousehold={hasHousehold}
-            onRetry={refetch}
-            onDismissMutationError={clearMutationError}
-            onOpenAddChore={effectiveRole === 'parent' ? openCreate : undefined}
-            onSelectChore={openChore}
-          />
+        <View style={[styles.contentSection, activeView === 'calendar' && styles.calendarBottomClearance]}>
+          {activeView === 'home' ? (
+            <ScreenTimePieChart
+              role={effectiveRole}
+              userId={userId}
+              childMembers={childMembers}
+              memberNameMap={memberNameMap}
+              selectedTargetUserId={screenTime.selectedTargetUserId}
+              onSelectTargetUserId={screenTime.setSelectedTargetUserId}
+              summary={screenTime.activeSummary}
+              permissionState={screenTime.permissionState}
+              canAskAgain={screenTime.canAskAgain}
+              nativeModuleAvailable={screenTime.nativeModuleAvailable}
+              nativeReportSupported={screenTime.nativeReportSupported}
+              loading={screenTime.loading}
+              error={screenTime.error}
+              isPartial={screenTime.isPartial}
+              onRequestPermission={screenTime.requestPermission}
+              onRetry={screenTime.refreshScreenTime}
+            />
+          ) : (
+            <ChoreCalendarView
+              chores={visibleChores}
+              role={effectiveRole}
+              loading={loading}
+              error={error}
+              isPartial={isPartial}
+              mutationError={mutationError}
+              pendingIds={pendingIds}
+              memberNameMap={memberNameMap}
+              hasHousehold={hasHousehold}
+              onRetry={refetch}
+              onDismissMutationError={clearMutationError}
+              onOpenAddChore={effectiveRole === 'parent' ? openCreate : undefined}
+              onSelectChore={openChore}
+            />
+          )}
         </View>
       </View>
+
+      <HomeFloatingSwitch activeView={activeView} onSelectView={setActiveView} />
 
       {effectiveRole === 'parent' && !isOpen ? (
         <FloatingAddButton
@@ -139,6 +211,9 @@ export default function HomeScreen({ role }: HomeScreenProps) {
         onRetryMembers={refetchMembers}
         onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
         onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
+        onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
+        onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
+        onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
         onCancel={closeSheet}
       />
     </View>
@@ -146,38 +221,12 @@ export default function HomeScreen({ role }: HomeScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  screenWrapper: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  container: {
-    flex: 1,
-    width: '95%',
-    alignSelf: 'center',
-    paddingVertical: spacing.md,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  headerTextBlock: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    fontSize: typography.fontSizes.xl,
-    fontFamily: typography.fontFamily.mainBold,
-    color: colors.primary,
-  },
-  subtitle: {
-    fontSize: typography.fontSizes.sm,
-    fontFamily: typography.fontFamily.secondary,
-    color: colors.textSecondary,
-  },
-  calendarSection: {
-    flex: 1,
-  },
+  screenWrapper: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, width: '95%', alignSelf: 'center', paddingVertical: spacing.md },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm },
+  headerTextBlock: { flex: 1, minWidth: 0 },
+  title: { fontSize: typography.fontSizes.xl, fontFamily: typography.fontFamily.mainBold, color: colors.primary },
+  subtitle: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary },
+  contentSection: { flex: 1 },
+  calendarBottomClearance: { paddingBottom: 76 },
 });
