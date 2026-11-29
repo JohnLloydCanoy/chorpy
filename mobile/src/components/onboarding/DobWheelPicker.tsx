@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WheelColumn, WheelItem } from './WheelColumn';
 import { colors, spacing, borderRadius, typography } from '../../theme';
+import { ALL_SAFE_AREA_EDGES, getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
 
 interface DobWheelPickerProps {
   value: string;
@@ -66,6 +68,11 @@ function clampDraftParts(year: number, month: number, day: number, maxDate: Date
 }
 
 export function DobWheelPicker({ value, onChange, hasError = false }: DobWheelPickerProps) {
+  const insets = useSafeAreaInsets();
+  const backdropPaddingStyle = useMemo(
+    () => getSafeAreaEdgePadding(insets, ALL_SAFE_AREA_EDGES, { top: spacing.lg, bottom: spacing.lg, left: spacing.lg, right: spacing.lg }),
+    [insets]
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [maxDate, setMaxDate] = useState<Date>(() => new Date());
   const [iosDraftDate, setIosDraftDate] = useState<Date>(() => parseLocalDob(value));
@@ -152,8 +159,8 @@ export function DobWheelPicker({ value, onChange, hasError = false }: DobWheelPi
         />
       ) : null}
 
-      <Modal visible={isModalVisible} transparent animationType="fade" onRequestClose={handleCancel}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={isModalVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={handleCancel}>
+        <View style={[styles.modalBackdrop, backdropPaddingStyle]}>
           <View style={styles.modalCard} accessibilityViewIsModal>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Date of Birth</Text>
@@ -199,7 +206,7 @@ const styles = StyleSheet.create({
   valueText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondary, color: colors.text },
   placeholderText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondary, color: colors.textMuted },
   actionText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.primary },
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.55)' },
   modalCard: { width: '100%', maxWidth: 400, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   modalHeader: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.background },
   modalTitle: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.mainSemiBold, color: colors.text, textAlign: 'center' },
