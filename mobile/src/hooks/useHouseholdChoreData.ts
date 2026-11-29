@@ -39,6 +39,13 @@ export function useHouseholdChoreData(role?: UserRole) {
   }, [membersState.members, profile]);
 
   const visibleChores = useMemo(() => {
+    const activeChores = choresState.chores.filter((chore) => chore.status !== 'approved');
+    if (effectiveRole === 'parent') return activeChores;
+    if (!userId) return [];
+    return activeChores.filter((chore) => chore.assigned_child_id === userId);
+  }, [choresState.chores, effectiveRole, userId]);
+
+  const notificationChores = useMemo(() => {
     if (effectiveRole === 'parent') return choresState.chores;
     if (!userId) return [];
     return choresState.chores.filter((chore) => chore.assigned_child_id === userId);
@@ -51,6 +58,7 @@ export function useHouseholdChoreData(role?: UserRole) {
     userId,
     displayName,
     visibleChores,
+    notificationChores,
     childMembers,
     memberNameMap,
     ...choresState,

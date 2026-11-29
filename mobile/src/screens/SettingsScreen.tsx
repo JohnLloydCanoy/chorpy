@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useAuthContext } from '../context/AuthContext';
 import { authService, UpdateProfileParams } from '../services/authService';
+import { DeviceProtectionCard } from '../components/settings/DeviceProtectionCard';
 import { HouseholdPinCard } from '../components/settings/HouseholdPinCard';
 import { ProfileHeaderCard } from '../components/settings/ProfileHeaderCard';
 import { EditProfileModal } from '../components/settings/EditProfileModal';
@@ -93,18 +94,22 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
         {/* App & Device Wellbeing Section */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>App & Device Wellbeing</Text>
-          <View style={styles.card}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Hardware Overlay</Text>
-              <Text style={styles.infoValueSuccess}>SYSTEM_ALERT_WINDOW Active</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Emergency SOS</Text>
-              <Text style={styles.infoValue}>Accessible (911 / Guardian)</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Realtime Sync</Text>
-              <Text style={styles.infoValueSuccess}>Supabase WebSockets Active</Text>
+          <View style={styles.wellbeingStack}>
+            <DeviceProtectionCard
+              householdId={profile?.household_id ?? null}
+              effectiveRole={effectiveRole}
+              realRole={profile?.role ?? null}
+              isDemoMode={isDemoMode}
+            />
+            <View style={styles.card}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Emergency SOS</Text>
+                <Text style={styles.infoValue}>Accessible (911 / Guardian)</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Realtime Sync</Text>
+                <Text style={styles.infoValueSuccess}>Supabase WebSockets Active</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -114,7 +119,9 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
           <Text style={styles.sectionHeader}>About Chorpy</Text>
           <View style={styles.card}>
             <View style={styles.aboutHeader}>
-              <Text style={styles.mascot}>🐦</Text>
+              <View style={styles.mascotBadge}>
+                <Text style={styles.mascotBadgeText}>C</Text>
+              </View>
               <View style={styles.aboutInfo}>
                 <Text style={styles.aboutTitle}>Chorpy Digital Wellbeing</Text>
                 <Text style={styles.aboutVersion}>Version 1.0.0 (Expo SDK 58)</Text>
@@ -167,13 +174,15 @@ const styles = StyleSheet.create({
   headerSubtitle: { fontFamily: typography.fontFamily.secondary, fontSize: typography.fontSizes.sm, color: colors.textSecondary, marginTop: 2 },
   card: { backgroundColor: colors.surface, borderRadius: borderRadius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border },
   section: { marginTop: spacing.md },
+  wellbeingStack: { gap: spacing.sm },
   sectionHeader: { fontFamily: typography.fontFamily.mainSemiBold, fontSize: typography.fontSizes.sm, color: colors.textSecondary, marginBottom: spacing.xs, textTransform: 'uppercase', letterSpacing: 0.5 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.xs },
   infoLabel: { fontFamily: typography.fontFamily.secondaryMedium, fontSize: typography.fontSizes.sm, color: colors.textSecondary },
   infoValue: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.text },
   infoValueSuccess: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.success },
   aboutHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs, gap: spacing.sm },
-  mascot: { fontSize: 28 },
+  mascotBadge: { width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  mascotBadgeText: { fontFamily: typography.fontFamily.mainBold, fontSize: typography.fontSizes.lg, color: colors.textLight },
   aboutInfo: { flex: 1 },
   aboutTitle: { fontFamily: typography.fontFamily.mainSemiBold, fontSize: typography.fontSizes.base, color: colors.text },
   aboutVersion: { fontFamily: typography.fontFamily.secondary, fontSize: typography.fontSizes.xs, color: colors.textSecondary },

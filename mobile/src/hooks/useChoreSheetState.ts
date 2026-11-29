@@ -45,7 +45,7 @@ export function useChoreSheetState(role: UserRole): ChoreSheetController {
   const openChore = useCallback(
     (chore: Chore) => {
       if (!chore || chore.id.startsWith('temp-')) return;
-      setMode(role === 'parent' ? 'edit' : 'view');
+      setMode(role === 'parent' && chore.status !== 'approved' ? 'edit' : 'view');
       setSelectedChore(chore);
       setInitialScheduledAt(null);
       setSessionKey((prev) => prev + 1);

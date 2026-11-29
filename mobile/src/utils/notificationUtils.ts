@@ -1,8 +1,11 @@
 import { Chore, UserRole } from '../types';
 import { formatCompactChoreTiming, formatScheduleTimeLabel } from './choreScheduleUtils';
 
+export type ChoreNotificationTone = 'default' | 'review' | 'success' | 'urgent';
+
 export interface ChoreNotificationItem {
   id: string;
+  readKey: string;
   choreId: string;
   chore: Chore;
   categoryLabel: string;
@@ -10,6 +13,7 @@ export interface ChoreNotificationItem {
   detailText: string;
   timeLabel: string;
   timestampMs: number;
+  tone: ChoreNotificationTone;
   isUrgent: boolean;
   isUnread: boolean;
   isPendingSync: boolean;
@@ -25,6 +29,22 @@ function isSameCalendarDay(a: Date, b: Date): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
+}
+
+function hasTimestampChanged(a?: string | null, b?: string | null): boolean {
+  const aStr = a || '';
+  const bStr = b || '';
+  if (aStr === bStr) return false;
+  const aMs = Date.parse(aStr);
+  const bMs = Date.parse(bStr);
+  if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+    return aMs !== bMs;
+  }
+  return true;
+}
+
+export function getChoreNotificationReadKey(chore: Chore): string {
+  return `${chore.id}:${chore.updated_at || chore.status}`;
 }
 
 export function formatRelativeTime(date: Date, now: Date = new Date()): string {
@@ -51,9 +71,97 @@ export function formatNotificationTimestamp(date: Date, now: Date = new Date()):
 }
 
 /**
- * Maps household chores into Facebook-style notification entries.
- * - Parents & Co-Parents see "Created Chore" entries with creation time.
- * - Children see "Task Assigned" entries with timing and creation time.
+ * Summarizes meaningful changes between two versions of the same chore.
+ */
+export function diffChoreChanges(
+  prev: Chore,
+  next: Chore,
+  memberNameMap: Record<string, string>
+): string | null {
+  if (prev.status !== next.status) {
+    if (next.status === 'approved') return 'Approved';
+    if (next.status === 'rejected') return 'Proof rejected — retake required';
+    if (next.status === 'awaiting_approval') return 'Photo proof submitted';
+  }
+
+  const changedFields: string[] = [];
+  if ((prev.title || '') !== (next.title || '')) changedFields.push('Title');
+  if ((prev.description || '') !== (next.description || '')) changedFields.push('Instructions');
+  if (prev.assigned_child_id !== next.assigned_child_id) changedFields.push('Assignee');
+  if (hasTimestampChanged(prev.scheduled_at, next.scheduled_at)) changedFields.push('Schedule');
+  if (hasTimestampChanged(prev.lock_at, next.lock_at) || prev.lock_mode !== next.lock_mode) {
+    changedFields.push('Lock time');
+  }
+  if ((prev.proof_image_url || '') !== (next.proof_image_url || '')) {
+    changedFields.push('Photo proof');
+  }
+
+  if (changedFields.length === 0) return null;
+  if (changedFields.length === 1 && changedFields[0] === 'Assignee') {
+    return `Assigned to ${memberNameMap[next.assigned_child_id] || 'Assigned Child'}`;
+  }
+  return `Updated: ${changedFields.join(', ')}`;
+}
+
+interface NotificationMeta {
+  categoryLabel: string;
+  detailText: string;
+  tone: ChoreNotificationTone;
+  isUrgent: boolean;
+}
+
+function resolveNotificationMeta(
+  chore: Chore,
+  isParent: boolean,
+  assignedName: string,
+  isEdited: boolean,
+  changeSummary?: string
+): NotificationMeta {
+  if (chore.status === 'approved') {
+    return {
+      categoryLabel: 'Chore Approved',
+      tone: 'success',
+      isUrgent: false,
+      detailText: isParent ? `Approved for ${assignedName}` : 'Approved! Completed chore',
+    };
+  }
+  if (chore.status === 'rejected') {
+    return {
+      categoryLabel: 'Proof Rejected',
+      tone: 'urgent',
+      isUrgent: true,
+      detailText: isParent ? `Sent back to ${assignedName}` : 'Retake proof photo & resubmit',
+    };
+  }
+  if (chore.status === 'awaiting_approval') {
+    return {
+      categoryLabel: 'Proof Submitted',
+      tone: 'review',
+      isUrgent: false,
+      detailText: isParent ? `${assignedName} uploaded photo proof` : 'Waiting for parent approval',
+    };
+  }
+  if (changeSummary || isEdited) {
+    return {
+      categoryLabel: 'Chore Updated',
+      tone: 'review',
+      isUrgent: chore.lock_mode === 'immediate',
+      detailText:
+        changeSummary ||
+        (isParent ? `Updated for ${assignedName}` : `Updated · ${formatCompactChoreTiming(chore)}`),
+    };
+  }
+  const isUrgent = chore.lock_mode === 'immediate';
+  return {
+    categoryLabel: isParent ? 'Created Chore' : 'Task Assigned',
+    tone: isUrgent ? 'urgent' : 'default',
+    isUrgent,
+    detailText: isParent ? `Assigned to ${assignedName}` : formatCompactChoreTiming(chore),
+  };
+}
+
+/**
+ * Maps household chores into live notification entries sorted by most recent activity.
  */
 export function buildChoreNotifications(
   chores: Chore[],
@@ -62,35 +170,49 @@ export function buildChoreNotifications(
   lastSeenAt: number,
   readIds: Record<string, boolean>,
   pendingIds: Record<string, boolean>,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  changeSummaryByVersion: Record<string, string> = {}
 ): ChoreNotificationItem[] {
   const nowDate = new Date(nowMs);
   const sorted = [...chores].sort((a, b) => {
-    const aMs = Date.parse(a.created_at || a.scheduled_at);
-    const bMs = Date.parse(b.created_at || b.scheduled_at);
+    const aMs = Date.parse(a.updated_at || a.created_at || a.scheduled_at);
+    const bMs = Date.parse(b.updated_at || b.created_at || b.scheduled_at);
     return (Number.isNaN(bMs) ? 0 : bMs) - (Number.isNaN(aMs) ? 0 : aMs);
   });
 
   return sorted.map((chore) => {
-    const createdDate = new Date(chore.created_at || chore.scheduled_at);
-    const parsedMs = createdDate.getTime();
+    const eventIso = chore.updated_at || chore.created_at || chore.scheduled_at;
+    const eventDate = new Date(eventIso);
+    const parsedMs = eventDate.getTime();
     const timestampMs = Number.isNaN(parsedMs) ? nowMs : parsedMs;
+    const createdMs = Date.parse(chore.created_at || '');
+    const updatedMs = Date.parse(chore.updated_at || '');
+    const isEdited =
+      Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs - createdMs >= 1000;
+    const readKey = getChoreNotificationReadKey(chore);
     const assignedName = memberNameMap[chore.assigned_child_id] || 'Assigned Child';
     const isParent = role === 'parent';
-    const isUrgent = chore.lock_mode === 'immediate' && chore.status !== 'approved';
-    const isUnread = timestampMs > lastSeenAt && !readIds[chore.id];
+    const meta = resolveNotificationMeta(
+      chore,
+      isParent,
+      assignedName,
+      isEdited,
+      changeSummaryByVersion[readKey]
+    );
 
     return {
       id: `notif-${chore.id}`,
+      readKey,
       choreId: chore.id,
       chore,
-      categoryLabel: isParent ? 'Created Chore' : 'Task Assigned',
+      categoryLabel: meta.categoryLabel,
       title: chore.title,
-      detailText: isParent ? `Assigned to ${assignedName}` : formatCompactChoreTiming(chore),
-      timeLabel: formatNotificationTimestamp(createdDate, nowDate),
+      detailText: meta.detailText,
+      timeLabel: formatNotificationTimestamp(eventDate, nowDate),
       timestampMs,
-      isUrgent,
-      isUnread,
+      tone: meta.tone,
+      isUrgent: meta.isUrgent,
+      isUnread: timestampMs > lastSeenAt && !readIds[readKey],
       isPendingSync: Boolean(pendingIds[chore.id]) || chore.id.startsWith('temp-'),
     };
   });

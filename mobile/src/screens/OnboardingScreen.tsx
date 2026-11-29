@@ -151,7 +151,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
 const styles = StyleSheet.create({
   screenWrapper: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
   screenBgImage: { position: 'absolute', top: '-8%', bottom: '-8%', left: '-6%', right: '-6%', width: '112%', height: '116%' },
-  container: { padding: spacing.lg, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
+  container: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
   mascot: { fontSize: 44, textAlign: 'center', marginBottom: spacing.xs },
   title: { fontSize: typography.fontSizes.xl, fontFamily: typography.fontFamily.mainBold, color: colors.primary, textAlign: 'center', marginBottom: spacing.xs },
   subtitle: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.md },

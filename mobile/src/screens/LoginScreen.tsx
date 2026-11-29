@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     width: '112%',
     height: '116%',
   },
-  container: { padding: spacing.lg, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
+  container: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
   mascot: { fontSize: 48, textAlign: 'center', marginBottom: spacing.xs },
   title: { fontSize: typography.fontSizes.xxl, fontFamily: typography.fontFamily.mainBold, color: colors.primary, textAlign: 'center', marginBottom: spacing.xs },
   subtitle: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.lg },
