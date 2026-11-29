@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { borderRadius, colors, iconSizes, spacing, typography } from '../../theme';
 import {
@@ -9,6 +10,7 @@ import {
   mergeDatePart,
   mergeTimePart,
 } from '../../utils/choreScheduleUtils';
+import { ALL_SAFE_AREA_EDGES, getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
 import { WebDateTimeWheel } from './WebDateTimeWheel';
 
 export type PickerTarget = 'date' | 'time' | null;
@@ -25,21 +27,8 @@ export interface DateTimeFieldPickerProps {
 
 const ModalCloseIcon = React.memo(function ModalCloseIcon() {
   return (
-    <Svg
-      width={iconSizes.md}
-      height={iconSizes.md}
-      viewBox="0 0 24 24"
-      fill="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Path
-        d="M18 6L6 18M6 6l12 12"
-        stroke={colors.textSecondary}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <Svg width={iconSizes.md} height={iconSizes.md} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Path d="M18 6L6 18M6 6l12 12" stroke={colors.textSecondary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 });
@@ -53,6 +42,11 @@ export const DateTimeFieldPicker = React.memo(function DateTimeFieldPicker({
   onChangeTarget,
   onChangeValue,
 }: DateTimeFieldPickerProps) {
+  const insets = useSafeAreaInsets();
+  const backdropPaddingStyle = useMemo(
+    () => getSafeAreaEdgePadding(insets, ALL_SAFE_AREA_EDGES, { top: spacing.md, bottom: spacing.md, left: spacing.md, right: spacing.md }),
+    [insets]
+  );
   const handleToggleDate = useCallback(() => {
     if (disabled) return;
     onChangeTarget(activeTarget === 'date' ? null : 'date');
@@ -160,10 +154,11 @@ export const DateTimeFieldPicker = React.memo(function DateTimeFieldPicker({
       <Modal
         visible={showPopupModal}
         transparent
+        statusBarTranslucent
         animationType="fade"
         onRequestClose={handleClose}
       >
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, backdropPaddingStyle]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={handleClose}
@@ -233,7 +228,7 @@ const styles = StyleSheet.create({
   triggerDisabled: { opacity: 0.55 },
   triggerCaption: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.textMuted },
   triggerValue: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.text },
-  modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', alignItems: 'center', padding: spacing.md },
+  modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', alignItems: 'center' },
   modalDialog: { width: '92%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: borderRadius.xl, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.xs, minHeight: 52, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border },
   modalTitle: { flex: 1, fontFamily: typography.fontFamily.mainSemiBold, fontSize: typography.fontSizes.base, color: colors.primary },
