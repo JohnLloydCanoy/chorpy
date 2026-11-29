@@ -3,12 +3,14 @@ import {
   ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Profile } from '../../types';
 import { UpdateProfileParams } from '../../services/authService';
 import { DobWheelPicker } from '../onboarding/DobWheelPicker';
 import { calculateAgeFromDOB, formatE164Phone, formatTitleCase } from '../../utils/validation';
 import { ProfileFieldErrors, validateProfileUpdate } from '../../utils/profileValidation';
+import { getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
 
 export interface EditProfileModalProps {
   visible: boolean;
@@ -21,6 +23,7 @@ export interface EditProfileModalProps {
 export const EditProfileModal = React.memo(function EditProfileModal({
   visible, profile, emailFallback, onClose, onSave,
 }: EditProfileModalProps) {
+  const insets = useSafeAreaInsets();
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
@@ -97,16 +100,14 @@ export const EditProfileModal = React.memo(function EditProfileModal({
     }
   }, [fullName, phoneNumber, dateOfBirth, ageText, onSave]);
 
+  const backdropPaddingStyle = useMemo(() => getSafeAreaEdgePadding(insets, ['top', 'bottom', 'left', 'right'], { top: spacing.md, bottom: spacing.md, left: spacing.md, right: spacing.md }), [insets]);
   if (!visible) return null;
 
   const lockedEmail = profile?.email || emailFallback || 'Not registered';
 
   return (
-    <View style={styles.overlayBackdrop} accessibilityViewIsModal>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardContainer}
-      >
+    <View style={[styles.overlayBackdrop, backdropPaddingStyle]} accessibilityViewIsModal>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardContainer}>
         <View style={styles.sheetCard}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Edit Profile</Text>
@@ -216,7 +217,7 @@ export const EditProfileModal = React.memo(function EditProfileModal({
 });
 
 const styles = StyleSheet.create({
-  overlayBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: spacing.md, zIndex: 50 },
+  overlayBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', zIndex: 50 },
   keyboardContainer: { width: '100%', maxWidth: 440, maxHeight: '90%' },
   sheetCard: { backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   sheetHeader: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border },
