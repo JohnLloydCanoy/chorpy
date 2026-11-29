@@ -115,81 +115,85 @@ As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone 
 
 | NFR ID | Specification Benchmark | Status | Audit Finding & Gap |
 | :--- | :--- | :---: | :--- |
-| **NFR-1.1** | Sub-Second WebSocket Propagation ($< 500\text{ ms}$) | `[PARTIALLY IMPLEMENTED]` | `public.profiles`, `public.chores`, and `public.devices` are published to `supabase_realtime`. However, `useChores.ts` (line 105) and `useHouseholdMembers.ts` (line 108) perform a full HTTP `SELECT *` re-fetch on every WebSocket event instead of applying the `payload.new` / `payload.old` delta in memory, adding an extra PostgREST round-trip ($100\text{--}300\text{ ms}$) to every Realtime update. |
-| **NFR-1.2** | Client-Side Image Optimization ($\le 1.2\text{ MB}$, $1080\times 1920$, $< 2.5\text{ s}$) | `[NOT STARTED]` | Camera capture and `expo-image-manipulator` compression pipeline are not yet implemented. |
-| **NFR-1.3** | Database Query SLA ($< 150\text{ ms}$) | `[IMPLEMENTED]` | Composite indexes `idx_households_active_pin`, `idx_chores_household_scheduled`, and `idx_chores_pending_lock_at` are active in `database/schema.sql`. Adding an index on `public.profiles(household_id)` and `public.devices(child_id)` is recommended as household sizes scale. |
-| **NFR-2.1** | Instantaneous Emergency Dialing SLA ($< 100\text{ ms}$) | `[NOT STARTED]` | `EmergencySOSButton.tsx` and synchronous `Linking.openURL('tel:911')` are not implemented. |
-| **NFR-2.2** | Life-Safety Telemetry Priority & Persistent Retry Queue | `[NOT STARTED]` | Panic WebSocket channel `household:{household_id}:alerts` and offline retry queue are not implemented. |
-| **NFR-3.1** | Multi-Tenant Row-Level Boundary Isolation (100% RLS) | `[IMPLEMENTED]` | All 4 tables (`households`, `profiles`, `chores`, `devices`) have fail-closed RLS enabled, `auto_enable_rls` DDL trigger active, and strict `household_id = public.get_my_household_id()` boundary isolation enforced. |
-| **NFR-3.2** | Transport & Storage Cryptography | `[PARTIALLY IMPLEMENTED]` | All Supabase Cloud REST/WebSocket traffic uses TLS 1.3 (HTTPS/WSS). However, mobile auth tokens in `mobile/src/lib/supabase.ts` use unencrypted `@react-native-async-storage/async-storage` rather than hardware-backed `expo-secure-store` (Android Keystore / iOS Keychain). |
-| **NFR-3.3** | System Clock Tampering Resistance | `[PARTIALLY IMPLEMENTED]` | Household PIN TTL (`useHouseholdPin.ts`) calculates `serverOffsetMs = Date.parse(server_now) - Date.now()` from `get_my_household()` to resist device clock tampering. However, chore schedule evaluation (`ChoreDetailReadOnlyBody.tsx` line 37: `lockDate.getTime() <= Date.now()`) and `notificationUtils.ts` still rely on uncalibrated local `Date.now()`. |
-| **NFR-3.4** | Brute-Force Rate Limiting (5 attempts / 60s lockout) | `[NOT STARTED]` | No client-side or PostgreSQL rate limiting exists on `verify_household_pin` or `join_household_with_pin`. |
-| **NFR-4.1** | Boot-Time Overlay Restoration SLA ($\le 3\text{ s}$) | `[NOT STARTED]` | Native Android `BOOT_COMPLETED` broadcast receiver is not implemented. |
-| **NFR-4.2** | Fail-Closed Offline Default | `[NOT STARTED]` | Local `AsyncStorage` caching of `lock_status = 'locked'` and offline lock router interception are not implemented. |
-| **NFR-4.3** | Graceful Error Isolation & Boundaries | `[PARTIALLY IMPLEMENTED]` | Defensive `try/catch` blocks, 12s `AbortController` fetch timeouts (`supabase.ts`), 6s auth hydration timeouts (`AuthContext.tsx`), and 5-state UI views exist across all screens. However, no React class `ErrorBoundary` component (`componentDidCatch` / `getDerivedStateFromError`) wraps the root navigation tree in `mobile/App.tsx`. |
-| **NFR-5.1 - NFR-5.3** | Battery ($< 3\% / 8\text{h}$), RAM ($< 90\text{ MB}$), Passive Geofencing | `[PARTIALLY IMPLEMENTED]` | List virtualization (`FlatList` with `getItemLayout` and `removeClippedSubviews`), `React.memo`, and zero `PanResponder` keep RAM and JS thread utilization low. Native background service and passive geofencing battery profiling await Sprint 3/4 implementation. |
-| **NFR-6.1** | Child-Centric Touch Targets ($\ge 48\times 48\text{ dp}$) | `[IMPLEMENTED]` | Enforced across buttons, tabs, calendar toolbars, form inputs, and modals (`minHeight: 48`, `hitSlop`), with one minor exception in `OnboardingCreateHousehold.tsx` (line 151: `stepperBtn` is `36x36` without `hitSlop`). |
-| **NFR-6.2** | Aspect Ratio & Resolution Adaptability | `[IMPLEMENTED]` | Responsive flexbox layouts, `useWindowDimensions()`, `KeyboardAvoidingView`, and `ScrollView` wrappers implemented across all 7 screens. |
-| **NFR-6.3** | Standalone Sideload Compilation (`.apk`) | `[PARTIALLY IMPLEMENTED]` | `mobile/app.json` defines `android.package = "com.chorpy.app"` and CNG plugins (`expo-font`, `@react-native-community/datetimepicker`, `expo-splash-screen`), ready for `npx expo prebuild` / EAS Build once native overlay permissions and plugins are added. |
+| **NFR-1.1** | Sub-Second WebSocket Propagation ($< 500\text{ ms}$) | `[PARTIALLY IMPLEMENTED]` | `profiles`, `chores`, `devices`, and `screen_time_summaries` are published to `supabase_realtime`, and `useDeviceLock.ts` (lines 122–128) applies `payload.new.lock_status` directly. However, `useChores.ts` (lines 105–107) and `useHouseholdMembers.ts` (lines 107–109) still run full HTTP `SELECT *` re-fetches on every WebSocket event, adding an extra PostgREST round-trip ($100\text{--}300\text{ ms}$). |
+| **NFR-1.2** | Client-Side Image Optimization ($\le 1.2\text{ MB}$, $1080\times 1920$, $< 2.5\text{ s}$) | `[PARTIALLY IMPLEMENTED]` | `ChoreProofSection.tsx` (line 46) uses `quality: 0.7`, and `chore-proofs` enforces a $5\text{ MB}$ server cap (`schema.sql` line 813), but `expo-image-manipulator` is not installed to guarantee $\le 1.2\text{ MB}$ / $1080\times 1920\text{ px}$ resizing. |
+| **NFR-1.3** | Database Query SLA ($< 150\text{ ms}$) | `[IMPLEMENTED]` | Composite indexes `idx_households_active_pin`, `idx_chores_household_scheduled`, `idx_chores_pending_lock_at`, and `idx_screen_time_summaries_household_date` are active in `database/schema.sql`. Adding `idx_profiles_household_id` and `idx_devices_child_id` is recommended as household sizes scale. |
+| **NFR-2.1** | Instantaneous Emergency Dialing SLA ($< 100\text{ ms}$) | `[IMPLEMENTED]` | `EmergencySosModal.tsx`, `nativeDeviceLockService.triggerEmergencyDialer()`, and `ChorpyLockOverlayView.kt` invoke `Linking.openURL('tel:...')` / `Intent(ACTION_DIAL)` synchronously. |
+| **NFR-2.2** | Life-Safety Telemetry Priority & Persistent Retry Queue | `[NOT STARTED]` | Panic WebSocket channel `household:{household_id}:alerts` and offline GPS retry queue are not implemented. |
+| **NFR-3.1** | Multi-Tenant Row-Level Boundary Isolation (100% RLS) | `[PARTIALLY IMPLEMENTED]` | All 5 tables (`households`, `profiles`, `devices`, `chores`, `screen_time_summaries`) and `storage.objects` have fail-closed RLS enabled, `auto_enable_rls` active, and strict `household_id = public.get_my_household_id()` isolation. **Critical security gaps:** `public.profiles` lacks a `BEFORE UPDATE` guard blocking `role`/`household_id` self-escalation, and `public.devices` allows `child_id = auth.uid()` updates without protecting `lock_status`. |
+| **NFR-3.2** | Transport & Storage Cryptography | `[PARTIALLY IMPLEMENTED]` | Traffic uses TLS 1.3 (HTTPS/WSS). However, `mobile/src/lib/supabase.ts` (lines 3, 90) stores auth JWTs in plaintext `AsyncStorage`, `guardianOverrideService.ts` (lines 63, 81) stores PIN hashes in plaintext `AsyncStorage`, and `ChorpyLockStore.kt` (line 8) uses unencrypted `SharedPreferences` (`expo-secure-store` not installed). |
+| **NFR-3.3** | System Clock Tampering Resistance | `[PARTIALLY IMPLEMENTED]` | Household PIN TTL (`useHouseholdPin.ts`) calibrates `serverOffsetMs = Date.parse(server_now) - Date.now()` from `get_my_household()`. However, `ChoreDetailReadOnlyBody.tsx` (line 47), `deviceService.ts` (line 82), `useDeviceLock.ts` (lines 51, 86, 158), and `choreProofStorageService.ts` (lines 75, 83) still evaluate uncalibrated local `Date.now()`. |
+| **NFR-3.4** | Brute-Force Rate Limiting (5 attempts / 60s lockout) | `[NOT STARTED]` | Zero rate limiting exists on `verify_household_pin`, `join_household_with_pin`, or `ParentOverrideModal.tsx` (`verifyGuardianOverridePin`). |
+| **NFR-4.1** | Boot-Time Overlay Restoration SLA ($\le 3\text{ s}$) | `[IMPLEMENTED]` | `ChorpyLockBootReceiver` (`ChorpyLockReceivers.kt` lines 53–68) listens for `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` and restores `ChorpyLockOverlayService` and scheduled alarms from `ChorpyLockStore`. |
+| **NFR-4.2** | Fail-Closed Offline Default | `[PARTIALLY IMPLEMENTED]` | Native `ChorpyLockStore.kt` persists lock state offline across reboots, but JS `useDeviceLock.ts` (line 47) defaults `rawLockStatus` to `'unlocked'` on cold start and disables the native overlay whenever the app enters the foreground (`useDeviceLock.ts` lines 191–194). |
+| **NFR-4.3** | Graceful Error Isolation & Boundaries | `[PARTIALLY IMPLEMENTED]` | `ReportErrorBoundary` exists locally inside `NativeScreenTimeReportCard.tsx` (lines 46–65, 76–97), alongside 12s `AbortController` fetch timeouts (`supabase.ts`), 6s auth hydration timeouts (`AuthContext.tsx`), and 5-state views. However, no root React class `ErrorBoundary` wraps `<AppContent />` in `mobile/App.tsx` (lines 204–212). |
+| **NFR-5.1 - NFR-5.3** | Battery ($< 3\% / 8\text{h}$), RAM ($< 90\text{ MB}$), Passive Geofencing | `[PARTIALLY IMPLEMENTED]` | `FlatList` virtualization, `React.memo`, zero `PanResponder`, and native Kotlin `OverlayService` keep overhead low; `useDeviceLock.ts` polls `SYNC_INTERVAL_MS = 15000` (15s) while active; formal battery/RAM release profiling and passive geofencing remain pending. |
+| **NFR-6.1** | Child-Centric Touch Targets ($\ge 48\times 48\text{ dp}$) | `[PARTIALLY IMPLEMENTED]` | Most interactive controls meet $\ge 48\text{ dp}$ (including 52dp buttons on `ChildLockScreen.tsx` and `ChorpyLockOverlayView.kt`), with specific exceptions: `OnboardingCreateHousehold.tsx` (`stepperBtn` `36x36` at line 151, `backBtn` `minHeight: 44` at line 156), `OnboardingFamilyFork.tsx` (`backBtn` `minHeight: 44` at line 194), `OnboardingJoinPin.tsx` (`backBtn` `minHeight: 44` at line 155), `AuthenticatedHeader.tsx` (`minHeight: 38` + `hitSlop: 6` at lines 61–63), and `footerRow` links (`minHeight: 32` + `hitSlop: 8` in `LoginScreen.tsx` / `OnboardingStep1Form.tsx`). |
+| **NFR-6.2** | Aspect Ratio & Resolution Adaptability | `[IMPLEMENTED]` | Responsive flexbox layouts, `SafeAreaScreen.tsx`, `useAdaptiveStatusBar.ts`, `useWindowDimensions()`, and `KeyboardAvoidingView` implemented across all screens. |
+| **NFR-6.3** | Standalone Sideload Compilation (`.apk`) | `[PARTIALLY IMPLEMENTED]` | `mobile/app.json` configures `com.chorpy.app` plus `expo-screen-time` and `expo-image-picker` plugins, and `mobile/modules/chorpy-device-lock/` provides native Android manifest & Kotlin autolinking; missing `SCHEDULE_EXACT_ALARM` and release `.apk` verification build. |
 
 ---
 
-### 2.3 Database, Storage & Server Subsystem Gaps
+### 2.3 Database, Storage, Native Module & Server Subsystem Gaps
 
-1. **Missing Schema Columns in `database/schema.sql`:**
-   - `public.households`: Missing `owner_id uuid references public.profiles(id)`, `guardian_pin varchar(6) unique`, `guardian_pin_expires_at timestamptz`, `latitude double precision`, `longitude double precision`, `geofence_radius_meters integer default 150 not null`.
-   - `public.profiles`: Role check constraint (`check (role in ('parent', 'child'))`) omits `'co_parent'` and `'caregiver'`. Missing `avatar_url text` column (`ProfileHeaderCard.tsx` accepts `avatarUrl` prop, but `Profile` interface and `public.profiles` table lack `avatar_url`).
-   - `public.devices`: Missing `hardware_model text`, `manufacturer text`, `os_version text`, `installation_id text unique`, `battery_level integer`, `override_until timestamptz`.
-   - `public.chores`: Missing `created_by_id uuid references public.profiles(id)`, `approved_by_id uuid references public.profiles(id)`, `rejection_reason text`, `submission_lat double precision`, `submission_lng double precision`, `is_within_geofence boolean`.
-2. **Missing Database Triggers & Indexes:**
-   - No `BEFORE UPDATE` trigger on `public.profiles` preventing an authenticated user from mutating their own `role`, `household_id`, or `email` via direct PostgREST `PATCH /rest/v1/profiles`.
-   - No `AFTER UPDATE OF status ON public.chores` trigger to automatically transition `public.devices.lock_status` back to `'unlocked'` when a child's last remaining active locked chore is `'approved'`.
-   - Missing foreign-key lookup indexes `idx_profiles_household_id` on `public.profiles(household_id)` and `idx_devices_child_id` on `public.devices(child_id)`.
-3. **Unprovisioned Supabase Storage Bucket:**
-   - Bucket `chore-proofs` and its `storage.objects` RLS policies (`INSERT` for authenticated children in household, `SELECT` for authenticated household members) do not exist in `database/schema.sql`.
+1. **Resolved Since Nov 22 (`database/schema.sql` & `database/queryAdd.sql`):**
+   - `public.screen_time_summaries` table, `enforce_screen_time_summary_guard()` trigger, `supabase_realtime` publication, and 4 RLS policies are now provisioned (`schema.sql` lines 94–160, 593, 756–805).
+   - `public.chores` now includes `proof_uploaded_at` and `proof_expires_at`, with 3-hour TTL stamping in `enforce_chore_update_guard()` (`schema.sql` lines 76–77, 193–200).
+   - Private Storage bucket `chore-proofs` (`5 MB` limit, `image/jpeg | image/png | image/webp`), 3 household-scoped `storage.objects` RLS policies, and `cleanup_expired_chore_proofs()` (+ `pg_cron` job `chorpy-expire-chore-proofs-3h` in `queryAdd.sql` lines 657–681) are now provisioned.
+2. **Remaining Database Schema & Security Gaps:**
+   - **Critical Missing Triggers:** No `BEFORE UPDATE` trigger on `public.profiles` (`enforce_profile_update_guard()`) blocking direct PostgREST mutations to `role`, `household_id`, or `email`; no `BEFORE UPDATE` guard on `public.devices` preventing children from mutating `lock_status` directly; no `AFTER UPDATE OF status ON public.chores` trigger (`sync_chore_approval_device_unlock()`) to atomically unlock `public.devices` when all due chores are cleared.
+   - **Function Hardening:** `enable_rls_on_new_tables()` (`schema.sql` lines 9–24) and `handle_new_user()` (`schema.sql` lines 257–272) are `SECURITY DEFINER` functions missing `set search_path = public`, and `handle_new_user()` trusts client `raw_user_meta_data->>'role'`.
+   - **Missing Schema Columns:**
+     - `public.households`: Missing `owner_id uuid references public.profiles(id)`, `guardian_pin varchar(6) unique`, `guardian_pin_expires_at timestamptz`, `override_pin_hash text`, `latitude double precision`, `longitude double precision`, `geofence_radius_meters integer default 150 not null`.
+     - `public.profiles`: Role check constraint (`check (role in ('parent', 'child'))`) omits `'co_parent'` and `'caregiver'`; missing `avatar_url text` (`ProfileHeaderCard.tsx` accepts `avatarUrl` prop) and `expo_push_token text`.
+     - `public.devices`: Missing `hardware_model text`, `manufacturer text`, `os_version text`, `installation_id text unique`, `battery_level integer`, `override_until timestamptz`.
+     - `public.chores`: Missing `created_by_id uuid references public.profiles(id)`, `approved_by_id uuid references public.profiles(id)`, `rejection_reason text`, `submission_lat double precision`, `submission_lng double precision`, `is_within_geofence boolean`.
+   - **Missing Indexes, Policies & Cron Drift:** Missing foreign-key lookup indexes `idx_profiles_household_id` on `public.profiles(household_id)` and `idx_devices_child_id` on `public.devices(child_id)`; zero `DELETE` RLS policies exist across all 5 tables; `pg_cron` scheduling block exists in `queryAdd.sql` (lines 657–681) but is absent from `schema.sql` (lines 871–893); and the Storage S3 blob purge Edge Function template (`queryAdd.sql` lines 683–693) is commented out.
+3. **Native Android Module (`mobile/modules/chorpy-device-lock/`) Gaps:**
+   - `AndroidManifest.xml` (lines 4–8) omits `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` even though `ChorpyLockReceivers.kt` (lines 29–39) checks `canScheduleExactAlarms()`.
+   - `ChorpyLockOverlayService.kt` / `ChorpyLockOverlayView.kt` lack `SYSTEM_UI_FLAG_IMMERSIVE_STICKY` / `WindowInsetsController` suppression and `KEYCODE_APP_SWITCH` trapping, hardcode `#0284C7` instead of `#1B365D`, and `ChorpyLockStore.kt` uses unencrypted `SharedPreferences`.
+   - Twelve untracked `.gradle` cache files sit inside `mobile/modules/chorpy-device-lock/android/.gradle/` because neither root `.gitignore` (missing) nor `mobile/.gitignore` ignores nested module `.gradle/` directories.
 4. **Empty `server/` Microservice Tier:**
-   - `server/` is an empty directory. No cron worker or Supabase `pg_cron` job exists to transition scheduled non-immediate chores (`lock_mode in ('offset_30m', 'offset_1h', 'offset_2h', 'custom')`) into active device locks (`public.devices.lock_status = 'locked'`) when `lock_at <= now()`, nor to dispatch FCM/APNs push notifications when apps are backgrounded.
+   - `server/` remains an empty directory. No cron worker or Supabase Edge Function transitions scheduled non-immediate chores (`lock_mode in ('offset_30m', 'offset_1h', 'offset_2h', 'custom')`) when child apps are force-stopped, purges expired `chore-proofs` S3 objects *before* nulling DB URLs, or dispatches FCM/APNs push notifications when apps are backgrounded.
 
 ---
 
 ## 3. Future Work & Phased Engineering Roadmap
 
-### Phase 1A: Immediate Capstone Defense Blockers (Core Loop Completion)
-1. **Provision Storage & Proof Submission Pipeline (FR-4.3, FR-4.4, FR-4.5):**
-   - Install `expo-camera` and `expo-image-manipulator` via `npx expo install`.
-   - Add SQL migration in `database/schema.sql` and `database/queryAdd.sql` creating the `chore-proofs` storage bucket and `storage.objects` RLS policies.
-   - Extend `ChoreDetailReadOnlyBody.tsx` so children can capture a photo, compress it to $\le 1.2\text{ MB}$ ($1080\times 1920\text{ px}$), upload it to `chore-proofs/{household_id}/{chore_id}.jpg`, and invoke `choreService.submitChoreProof()`.
-2. **Guardian Proof Review, Approval & Remediation UI (FR-2.5, FR-5.3, FR-5.4):**
-   - Add `created_by_id`, `approved_by_id`, and `rejection_reason` to `public.chores`.
-   - Extend `ChoreFormBody.tsx` / `AddChorePageContent.tsx` when `chore.status === 'awaiting_approval'` to render the uploaded proof photo card and parent action buttons: **Approve Task** (`choreService.approveChore`) and **Reject Task** (with rejection reason input setting `status = 'rejected'`).
-   - Add PostgreSQL trigger `sync_chore_approval_device_unlock()` on `public.chores` to automatically set `public.devices.lock_status = 'unlocked'` when all of a child's chores with `lock_at <= now()` are `'approved'`.
-3. **Child Device Registration & Active Lock Enforcement Screen (FR-1.3.1, FR-2.2.3, FR-5.1, FR-5.5):**
-   - Install `expo-device` via `npx expo install` and invoke `deviceService.registerDevice()` automatically when a child completes `joinHouseholdWithPin` or logs in without a device record.
-   - Wire `useDeviceLock(user?.id)` into `mobile/App.tsx`: when `effectiveRole === 'child'` and `isLocked === true` (or any assigned chore has `status in ('pending', 'rejected')` and `lock_at <= serverNow`), intercept navigation and render a dedicated, non-dismissible `ChildEnforcementLockView` featuring the active chore queue, camera proof submission trigger, and `EmergencySOSButton`.
-4. **Life-Safety Emergency SOS & Haversine Geofencing (FR-6.1, FR-6.2, FR-6.3):**
-   - Install `expo-location` via `npx expo install`.
-   - Build `EmergencySOSButton.tsx` dispatching `Linking.openURL('tel:911')` in $< 100\text{ ms}$ while broadcasting high-accuracy GPS coordinates on Supabase Realtime channel `household:{household_id}:alerts` and opening `EmergencyAlertModal.tsx` on parent devices.
-   - Implement `mobile/src/utils/geofenceUtils.ts` (`calculateHaversineDistanceMeters`) and stamp `submission_lat`, `submission_lng`, and `is_within_geofence` during photo proof submission.
+### Phase 1A: Immediate Capstone Defense Hardening (Security & Loop Polish)
+1. **Database Security & Atomic Unlock Triggers (`database/schema.sql`, `database/queryAdd.sql`):**
+   - Add `BEFORE UPDATE` `enforce_profile_update_guard()` on `public.profiles` and a `lock_status` column guard on `public.devices` (blocking child self-unlocks), plus `set search_path = public` on `enable_rls_on_new_tables()` and `handle_new_user()`.
+   - Move `approveChore()` device unlocking into an atomic `AFTER UPDATE OF status ON public.chores` trigger (`sync_chore_approval_device_unlock()`) that checks `status IN ('pending', 'rejected') AND (lock_mode = 'immediate' OR lock_at <= now())`.
+   - Add `idx_profiles_household_id`, `idx_devices_child_id`, and a parent-scoped `DELETE` policy + `choreService.deleteChore()`.
+2. **Offline Fail-Closed JS Cache, Root `ErrorBoundary` & Quick UI Fixes:**
+   - Persist `lastKnownLocked` in `AsyncStorage` inside `useDeviceLock.ts` so cold offline boots do not start unlocked.
+   - Replace hardcoded `"Canoy Family Circle"` (`MyFamilyScreen.tsx` line 135), raw bird emojis (`LoginScreen.tsx` line 62, `OnboardingScreen.tsx` line 103), `OnboardingScreen.tsx` child Step 2 fork leak, and `TODO(remove-after-testing)` Demo Splash triggers.
+   - Wrap `<AppContent />` in `mobile/App.tsx` with a root React `ErrorBoundary`, fix sub-48dp stepper/back buttons, and wire `rejection_reason` into `rejectChore()` + `ChoreProofSection.tsx`.
+3. **Life-Safety Panic GPS Broadcast & Geofenced Proof Verification (FR-6.2, FR-6.3):**
+   - Install `expo-location` and `expo-device` via `npx expo install`.
+   - Extend `EmergencySosModal.tsx` to sample GPS and broadcast on `household:{household_id}:alerts` with `EmergencyAlertModal.tsx` on parent devices.
+   - Add `mobile/src/utils/geofenceUtils.ts` (`calculateHaversineDistanceMeters`) and stamp `submission_lat`, `submission_lng`, and `is_within_geofence` on proof upload.
 
-### Phase 1B: Native Android Hardware Overlay & Permissions Handshake (FR-3.x, FR-5.1, FR-5.2)
-1. **Permissions Handshake Wizard (`PermissionHandshakeScreen.tsx`):**
-   - Build sequential verification cards for Camera (`expo-camera`), Location (`expo-location`), and Display Over Other Apps (`SYSTEM_ALERT_WINDOW`), with `AppState` auto-refresh and `android.settings.action.MANAGE_OVERLAY_PERMISSION` deep-linking.
-2. **Expo Config Plugin for Native Android Overlay (`plugins/withChorpyEnforcement.js`):**
-   - Inject `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`, and `RECEIVE_BOOT_COMPLETED` into `AndroidManifest.xml` via `mobile/app.json` CNG plugins.
-   - Implement native Android `WindowManager` overlay service and `BOOT_COMPLETED` receiver for standalone `.apk` Dev Client builds.
+### Phase 1B: Native Android Hardening, Storage Encryption & Permissions Gate (FR-3.x, FR-5.2, NFR-3.2)
+1. **Permissions Handshake Gate (`PermissionHandshakeScreen.tsx`) & Guided Deep-Linking:**
+   - Intercept child logins missing Camera, Location, Screen Time, or Overlay permissions, with `Linking.openSettings()` fallback for permanently denied prompts.
+2. **Native Android Kiosk & Exact Alarm Hardening (`mobile/modules/chorpy-device-lock/`):**
+   - Declare `SCHEDULE_EXACT_ALARM`, add `WindowInsetsController` / immersive sticky flags + `KEYCODE_APP_SWITCH` trapping, align overlay button color to `#1B365D`, migrate `ChorpyLockStore.kt` to `EncryptedSharedPreferences`, and exclude `android/.gradle/` in `.gitignore`.
+3. **Encrypted Mobile Token Storage & Deterministic Image Compression:**
+   - Install `expo-secure-store` and `expo-image-manipulator` via `npx expo install` to encrypt Supabase JWTs / Guardian Override PINs and resize photos to $\le 1.2\text{ MB}$ ($1080\times 1920\text{ px}$).
 
 ### Phase 2: Closed Beta, Multi-Guardian Federation & Scheduled Workers
-1. **4-Tier RBAC & Dual-PIN / QR Federation (FR-2.1.1, FR-2.3, FR-2.4):**
-   - Expand `UserRole` and `public.profiles.role` to `'parent' | 'co_parent' | 'caregiver' | 'child'` plus `households.owner_id` and `households.guardian_pin`.
-   - Add QR generation (`react-native-svg` QR matrix) in `InviteFamilyModal.tsx` and QR scanning in `JoinCircleScreen.tsx`.
-2. **Scheduled Lock Worker & Push Notifications (`server/` or `pg_cron`):**
-   - Activate `pg_cron` (or `server/src/workers/`) to flip `public.devices.lock_status = 'locked'` at exact `lock_at` timestamps for non-immediate chores and dispatch Expo/FCM push notifications on chore assignment, proof upload, and approval.
-3. **Collaborative Deduplication Guard (FR-4.6):**
-   - Add fuzzy title matching in `AddChorePageContent.tsx` to warn guardians of duplicate active chores and support single-proof task merging.
+1. **4-Tier RBAC, Dual-PIN / QR Federation & Cloud Override PIN (FR-2.1.1, FR-2.3, FR-2.4):**
+   - Expand `UserRole` and `public.profiles.role` to `'parent' | 'co_parent' | 'caregiver' | 'child'` plus `households.owner_id`, `households.guardian_pin`, and server-verified `override_pin_hash` with 5-attempt/60s rate limiting.
+   - Add QR generation (`react-native-svg`) in `InviteFamilyModal.tsx` and QR scanning in `JoinCircleScreen.tsx`.
+2. **Scheduled Lock Worker, S3 Blob Reaper & Push Notifications (`server/` or Edge Functions + `pg_cron`):**
+   - Activate `server/` (and/or Supabase Edge Functions) to lock `public.devices` at `lock_at` when apps are killed, purge expired `chore-proofs` S3 objects *before* clearing DB paths, and dispatch Expo/FCM push notifications.
+3. **Collaborative Deduplication Guard & Family Map View (FR-4.6, FR-6.4):**
+   - Add fuzzy title matching in `AddChorePageContent.tsx` and wire `HomeHeaderActions.tsx` `FoldedMapIcon` to `FamilyMapView.tsx`.
 
 ### Phase 3: Commercial Scale & AI Auto-Verification
 1. **AI Vision Pre-Verification:** Supabase Edge Function invoking multimodal vision heuristics on uploaded `chore-proofs` images to flag blurry/dark photos immediately or auto-approve verified completions.
-2. **Cross-Platform OS Entitlements:** Android AccessibilityService / DevicePolicyManager anti-tamper protection and iOS `FamilyControls` / `ManagedSettings` Screen Time API integration.
+2. **Cross-Platform OS Entitlements:** Android `DevicePolicyManager` / `AccessibilityService` anti-tamper protection and full iOS `FamilyControls` / `ManagedSettings` Screen Time enforcement.
 
 ---
 
