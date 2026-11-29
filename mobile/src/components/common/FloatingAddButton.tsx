@@ -16,6 +16,8 @@ const FAB_SIZE = 56;
 /**
  * Circular bottom-right primary floating action button (56x56dp)
  * with a crisp white SVG '+' icon over Chorpy Navy Blue (12.12:1 AAA contrast).
+ * Positioned with fixed `spacing.lg` offsets because `App.tsx`'s `SafeAreaScreen`
+ * already applies bottom and right hardware safe-area insets (preventing double-padding).
  */
 export const FloatingAddButton = React.memo(function FloatingAddButton({
   onPress,
