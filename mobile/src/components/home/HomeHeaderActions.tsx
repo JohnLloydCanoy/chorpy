@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useNotificationState } from '../../context/NotificationContext';
 import { borderRadius, colors, iconSizes, spacing } from '../../theme';
@@ -35,11 +35,23 @@ export const HomeHeaderActions = React.memo(function HomeHeaderActions({
   onSelectChore,
   onPressLocation,
 }: HomeHeaderActionsProps) {
-  const { lastSeenAt, readIds, hydrated, markAllRead, markItemRead } = useNotificationState();
+  const {
+    lastSeenAt,
+    readIds,
+    changeSummaryByVersion,
+    hydrated,
+    markAllRead,
+    markItemRead,
+    syncChoreChangeLog,
+  } = useNotificationState();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [anchor, setAnchor] = useState<NotificationAnchorRect | null>(null);
   const [openedAtMs, setOpenedAtMs] = useState<number>(() => Date.now());
   const bellRef = useRef<React.ComponentRef<typeof View>>(null);
+
+  useEffect(() => {
+    syncChoreChangeLog(chores, memberNameMap);
+  }, [chores, memberNameMap, syncChoreChangeLog]);
 
   const notifications = useMemo(
     () =>
@@ -50,9 +62,10 @@ export const HomeHeaderActions = React.memo(function HomeHeaderActions({
         lastSeenAt,
         readIds,
         pendingIds,
-        openedAtMs
+        openedAtMs,
+        changeSummaryByVersion
       ),
-    [chores, lastSeenAt, memberNameMap, openedAtMs, pendingIds, readIds, role]
+    [changeSummaryByVersion, chores, lastSeenAt, memberNameMap, openedAtMs, pendingIds, readIds, role]
   );
 
   const unreadCount = useMemo(
@@ -91,7 +104,7 @@ export const HomeHeaderActions = React.memo(function HomeHeaderActions({
 
   const handleSelectNotification = useCallback(
     (item: ChoreNotificationItem) => {
-      markItemRead(item.choreId);
+      markItemRead(item.readKey);
       setDropdownOpen(false);
       onSelectChore?.(item.chore);
     },
