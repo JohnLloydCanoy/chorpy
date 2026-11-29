@@ -1,29 +1,44 @@
 # CHORPY — System Audit, Lacking Requirements & Engineering Improvement Blueprint
 
-**Audit Date:** November 22, 2026  
-**Repository Scope:** `mobile/src/` (73 files), `mobile/App.tsx` (74 total scanned source files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/`  
-**Audited MVP Completion:** 45.00% (Weighted across FR-1.1 through FR-6.4, Database/RLS, and Native Android CNG)  
-**Governance Compliance:** Strict TypeScript (`tsc --noEmit`: 0 errors), Standards Audit (`audit-rn-standards.js`: 0 errors, 0 warnings across 74 files, Pure CNG), Expo ESLint (`npx expo lint`: 0 errors).
+**Audit Date:** November 29, 2026 *(Updated from November 22, 2026 baseline via Chief-of-Staff Two-Subagent Audit)*  
+**Repository Scope:** `mobile/src/` (105 files), `mobile/App.tsx` (106 total scanned client source files), `mobile/modules/chorpy-device-lock/` (Expo native Android Kotlin module, 10 source/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/` (empty)  
+**Audited MVP Completion:** **72.85%** *(+27.85% net gain from 45.00% on November 22, 2026; weighted across FR-1.1 through FR-6.4, Database/RLS, and Native Android CNG)*  
+**Governance Compliance:** Strict TypeScript (`npx tsc --noEmit`: exit `0`, 0 errors), Standards & Lag Audit (`npm run lint:standards` / `audit-rn-standards.js`: exit `0`, 0 errors, 0 warnings across 106 scanned files, `MANAGED (Pure CNG compliant)`), Expo ESLint (`npx expo lint`: exit `0`, 0 errors).
 
 ---
 
 ## 1. Executive Summary
 
-As of November 22, 2026, Chorpy has completed **45.00%** of its Academic Capstone Defense MVP specification (up from 37.00% on November 13, 2026). The repository implements a two-step authentication and onboarding pipeline, server-authoritative 30-minute TTL household PIN pairing with expired-PIN reclamation, 100% fail-closed multi-tenant Row Level Security (RLS) across all four PostgreSQL tables (`households`, `profiles`, `chores`, `devices`), an interactive Day/Week/Month calendar scheduling engine (`react-native-big-calendar`), a 3-mode full-screen chore sheet (`create`, `edit`, read-only `view`) with optimistic mutations and rollback, a database trigger (`on_chore_synced_immediate_lock`) that automatically locks a child's `public.devices` record upon `'immediate'` chore assignment or update, an in-app notification center (`NotificationContext.tsx`, `NotificationDropdown.tsx`), a live Realtime household roster (`FamilyMembersList.tsx`, `InviteFamilyModal.tsx`), and authenticated profile editing (`ProfileHeaderCard.tsx`, `EditProfileModal.tsx`).
+As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone Defense MVP specification (up **+27.85%** from **45.00%** on November 22, 2026). Since the previous audit, the repository closed several critical MVP loops: private photo proof capture (`expo-image-picker`), client-to-Supabase Storage upload (`choreProofStorageService.ts`, private `chore-proofs` bucket with 3-hour TTL & RLS), parent photo proof review (`ChoreProofSection.tsx`, `ChoreProofPreview.tsx`, `Approve` / `Reject` actions with `status: 'rejected'` fixed), active child lock gating (`ChildLockScreen.tsx`, `useChildLockCoordinator.ts`, `useDeviceLock.ts`), a custom local Expo native Android `WindowManager` overlay module (`mobile/modules/chorpy-device-lock/`) with `BOOT_COMPLETED` and `AlarmManager` receivers, Emergency SOS dialer bypass (`EmergencySosModal.tsx` + native overlay SOS buttons), an offline-capable Guardian Override PIN (`guardianOverrideService.ts`, `ParentOverrideModal.tsx`), live device protection telemetry (`DeviceProtectionCard.tsx`, `ProtectionStepRow.tsx`), and full-stack daily Screen Time analytics (`expo-screen-time`, `public.screen_time_summaries`, `ScreenTimePieChart.tsx`).
 
-However, **55.00% of the weighted system specification remains unimplemented**, concentrated in physical hardware enforcement, camera proof capture, parent proof approval UI, multi-guardian federation, and life-safety subsystems:
+### 1.1 Weighted MVP Completion Scorecard (Nov 22 vs. Nov 29, 2026)
+
+| Category | Weight | Nov 22 Score | Nov 29 Score | Weighted Contribution | Status |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **FR-1.x:** Account Onboarding & Role Selection | 15% | 92.0% | **95.0%** | **14.25%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | 62.0% | **68.0%** | **10.20%** | `[PARTIALLY IMPLEMENTED]` |
+| **FR-3.x:** Device Permissions & System Handshake | 10% | 0.0% | **55.0%** | **5.50%** | `[PARTIALLY IMPLEMENTED]` |
+| **FR-4.x:** Chore Creation & Task Management | 15% | 68.0% | **82.0%** | **12.30%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | 20.0% | **76.0%** | **11.40%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | 0.0% | **22.0%** | **2.20%** | `[PARTIALLY IMPLEMENTED]` |
+| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | 82.0% | **90.0%** | **9.00%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **Native Android:** Modules, Config Plugins & Permissions | 10% | 5.0% | **80.0%** | **8.00%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **TOTAL WEIGHTED COMPLETION** | **100%** | **45.00%** | **72.85%** | **72.85%** | `[IN ACTIVE DEVELOPMENT]` |
+
+### 1.2 Operational Subsystems vs. Remaining Capstone Blockers
 
 1. **Operational Subsystems (End-to-End Verified Today):**
-   - Email/password registration, dynamic age derivation from DOB, `< 18` role gating, E.164 phone formatting, and password entropy validation (`OnboardingScreen.tsx`, `validation.ts`, `onboardingValidation.ts`).
-   - Household creation and 6-digit PIN joining with 30-minute server-side TTL, clock-skew-safe countdowns, and parent-only regeneration (`householdService.ts`, `useHouseholdPin.ts`, `HouseholdPinCard.tsx`, `InviteFamilyModal.tsx`).
-   - Parent chore creation and editing with `scheduled_at`, `lock_at`, and `lock_mode` presets (`'immediate' | 'offset_30m' | 'offset_1h' | 'offset_2h' | 'custom'`), rendered across Day/Week/Month calendar views (`HomeScreen.tsx`, `ChoreCalendarView.tsx`, `CalendarGridSurface.tsx`) and virtualized tables (`MyFamilyScreen.tsx`, `ChoreTable.tsx`, `ChoreRow.tsx`), plus read-only inspection for children (`ChoreDetailReadOnlyBody.tsx`).
-   - Real-time synchronization of `profiles`, `chores`, and `devices` via Supabase Realtime WebSockets, backed by fail-closed RLS (`get_my_household_id()`, `get_my_role()`, `enforce_chore_update_guard()`).
+   - **Authentication, Onboarding & Profile Management:** Email/password signup, DOB wheel + editable age (`0–125`), `< 18` role gating, E.164 phone formatting, password entropy chips, server-authoritative 30-minute TTL household PIN pairing, and authenticated profile editing (`OnboardingScreen.tsx`, `ProfileHeaderCard.tsx`, `EditProfileModal.tsx`).
+   - **Calendar Scheduling, Chores & Notifications:** Interactive Day/Week/Month `react-native-big-calendar` views (`HomeScreen.tsx`, `ChoreCalendarView.tsx`), 3-mode chore sheet (`create`, `edit`, `view`), optimistic mutations with rollback, `NotificationContext.tsx` (now persisting `readIds` and status-transition diffs in `AsyncStorage`), and live household roster (`FamilyMembersList.tsx`, `InviteFamilyModal.tsx`).
+   - **Photo Proof Capture, Storage & Guardian Review (New Since Nov 22):** Child photo capture via `expo-image-picker` (`ChoreProofSection.tsx`), base64-to-`Uint8Array` upload into private bucket `chore-proofs` (`choreProofStorageService.ts`), 3-hour server-side `proof_expires_at` stamping (`enforce_chore_update_guard()`), 3600s signed URL previews (`ChoreProofPreview.tsx`), and parent `Approve` / `Reject` decision buttons (`choreService.approveChore()`, `choreService.rejectChore()`).
+   - **Child Lock Enforcement, Native Android Overlay & SOS Dialer (New Since Nov 22):** `mobile/App.tsx` gates locked children into `ChildLockScreen.tsx` via `useChildLockCoordinator` + `useDeviceLock` (with `ensureChildDeviceRegistered` and `syncScheduledChoreLock`), backed by native Kotlin `ChorpyLockOverlayService.kt` (`TYPE_APPLICATION_OVERLAY`, `specialUse` foreground service), `ChorpyLockBootReceiver` / `ChorpyLockAlarmReceiver`, `EmergencySosModal.tsx` (`911` + parent dialer), and `ParentOverrideModal.tsx` (15-min temporary local PIN override).
+   - **Screen Time Analytics & Permissions Card (New Since Nov 22):** `expo-screen-time` bridge (`nativeScreenTimeBridge.ts`), `public.screen_time_summaries` + `enforce_screen_time_summary_guard()` + RLS, `ScreenTimePieChart.tsx`, `HomeFloatingSwitch.tsx`, and live `DeviceProtectionCard.tsx` permission checks in `SettingsScreen.tsx`.
 
-2. **Remaining Blockers for Live Capstone Defense Readiness:**
-   - **No Photo Proof Capture or Storage Upload (FR-4.3, FR-4.4, FR-4.5):** `expo-camera` and `expo-image-manipulator` are not installed; Supabase Storage bucket `chore-proofs` is not provisioned; children have no UI control in `ChoreDetailReadOnlyBody.tsx` to capture a photo and invoke `choreService.submitChoreProof()`.
-   - **No Parent Proof Review UI (FR-2.5, FR-5.3, FR-5.4):** `choreService.approveChore()` and `choreService.rejectChore()` exist in `mobile/src/services/choreService.ts`, but no UI renders the uploaded `proof_image_url` or exposes Approve/Reject buttons to parents.
-   - **No Active Lock Screen or Native Android Overlay (FR-3.3, FR-3.4, FR-3.5, FR-5.1, FR-5.2, FR-5.5):** The static `ChildLockScreen.tsx` scaffold was removed, `useDeviceLock.ts` is not consumed by any active screen, `deviceService.registerDevice()` is never called during child onboarding, and no custom Expo config plugin exists to inflate a native Android `SYSTEM_ALERT_WINDOW` (`WindowManager`) overlay.
-   - **No Emergency SOS or Geofencing (FR-6.1, FR-6.2, FR-6.3, FR-6.4):** `expo-location` is not installed; no `EmergencySOSButton.tsx` (`tel:911` intent + panic WebSocket broadcast) or Haversine distance verification exists.
+2. **Remaining Blockers & Critical Risks (27.15% Gap Remaining):**
+   - **Database Privilege-Escalation & Self-Unlock Vulnerabilities (Critical):** `public.profiles` lacks a `BEFORE UPDATE` trigger blocking client PostgREST updates to `role`, `household_id`, or `email`; `public.devices` RLS allows `child_id = auth.uid()` updates without protecting `lock_status`; and chore approval device unlocking still runs via two client HTTP calls rather than an atomic PostgreSQL trigger.
+   - **No Geolocation, Panic GPS Broadcast or Geofencing (FR-6.2, FR-6.3, FR-6.4):** `expo-location` is not installed; SOS dials `911`/parent without GPS coordinates or `household:{id}:alerts` parent panic broadcast; `HomeHeaderActions.tsx` `FoldedMapIcon` remains unwired; no Haversine proof verification exists.
+   - **Multi-Guardian Federation & 4-Tier RBAC Gaps (FR-2.1, FR-2.3, FR-2.4, FR-2.5):** Still limited to 2 roles (`'parent' | 'child'`) with single `pairing_pin`, no `households.owner_id`, no QR code invite/scan, no `rejection_reason`, and hardcoded `"Canoy Family Circle"` in `MyFamilyScreen.tsx`.
+   - **Offline Cold-Start & Security Hardening Gaps (FR-1.3.2, NFR-3.2, NFR-3.4, NFR-4.3):** JS `useDeviceLock` initializes `rawLockStatus` as `'unlocked'` before network sync; auth tokens and guardian override PIN hashes use plaintext `AsyncStorage` (no `expo-secure-store`); zero PIN brute-force rate limiting; no root `ErrorBoundary` in `mobile/App.tsx`; `server/` tier remains empty; and untracked `.gradle` cache files sit inside `mobile/modules/chorpy-device-lock/android/.gradle/`.
 
 ---
 
