@@ -1,0 +1,206 @@
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { borderRadius, colors, spacing, typography } from '../../theme';
+import { Chore, PendingChoreProof, UserRole } from '../../types';
+import { getChoreProofRemainingLabel } from '../../services/choreProofStorageService';
+import { ChoreProofPreview } from './ChoreProofPreview';
+
+export interface ChoreProofSectionProps {
+  role: UserRole;
+  chore: Chore;
+  pendingProof?: PendingChoreProof | null;
+  onCapturePhoto?: (proof: PendingChoreProof) => void;
+  submitting?: boolean;
+  submitError?: string | null;
+  onApproveChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore) => Promise<void>;
+  reviewLoading?: 'approve' | 'reject' | null;
+  reviewError?: string | null;
+}
+
+export const ChoreProofSection = React.memo(function ChoreProofSection({
+  role, chore, pendingProof, onCapturePhoto, submitting = false,
+  submitError, onApproveChore, onRejectChore, reviewLoading = null, reviewError,
+}: ChoreProofSectionProps) {
+  const [capturing, setCapturing] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  const shouldLoadSigned = Boolean(
+    chore.proof_image_url && (role === 'parent' || chore.status === 'awaiting_approval')
+  );
+  const ttlLabel = getChoreProofRemainingLabel(chore.proof_expires_at);
+
+  const handleCapturePhoto = useCallback(async () => {
+    if (!onCapturePhoto || submitting || capturing) return;
+    setCameraError(null);
+    setCapturing(true);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setCameraError('Camera permission is required to capture chore proof. Please enable camera access.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        base64: true,
+      });
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+      const asset = result.assets[0];
+      if (!asset.base64) {
+        setCameraError('Photo data could not be read from the camera. Please try again.');
+        return;
+      }
+      onCapturePhoto({ uri: asset.uri, base64: asset.base64, mimeType: asset.mimeType || 'image/jpeg' });
+    } catch (err: unknown) {
+      setCameraError(
+        err instanceof Error && err.message.trim() ? err.message : 'Unable to open camera. Please try again.'
+      );
+    } finally {
+      setCapturing(false);
+    }
+  }, [capturing, onCapturePhoto, submitting]);
+
+  const handleApprove = useCallback(() => {
+    if (onApproveChore && !reviewLoading && !submitting) void onApproveChore(chore);
+  }, [chore, onApproveChore, reviewLoading, submitting]);
+
+  const handleReject = useCallback(() => {
+    if (onRejectChore && !reviewLoading && !submitting) void onRejectChore(chore);
+  }, [chore, onRejectChore, reviewLoading, submitting]);
+
+  if (role === 'parent' && !chore.proof_image_url && chore.status !== 'awaiting_approval') {
+    return null;
+  }
+
+  const showChildCapture = role === 'child' && (chore.status === 'pending' || chore.status === 'rejected');
+  const busy = submitting || capturing || Boolean(reviewLoading);
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionLabel}>{role === 'parent' ? 'Photo Proof Review' : 'Photo Proof'}</Text>
+        {ttlLabel && shouldLoadSigned ? (
+          <View style={styles.ttlBadge}>
+            <Text style={styles.ttlBadgeText}>{ttlLabel}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {role === 'child' && chore.status === 'rejected' ? (
+        <View style={styles.rejectedNotice}>
+          <Text style={styles.rejectedNoticeText}>
+            Your parent asked for another photo. Please retake and submit a clearer picture.
+          </Text>
+        </View>
+      ) : null}
+
+      {showChildCapture ? (
+        <View style={styles.captureBlock}>
+          {pendingProof ? (
+            <View style={styles.previewBlock}>
+              <Image source={{ uri: pendingProof.uri }} style={styles.proofImage} resizeMode="cover" />
+              <Text style={styles.attachedCaption}>Attached — tap Submit below to send</Text>
+            </View>
+          ) : (
+            <Text style={styles.mutedText}>Take a photo of your finished chore so your parent can review it.</Text>
+          )}
+          <TouchableOpacity
+            style={[styles.cameraButton, busy && styles.disabledButton]}
+            onPress={handleCapturePhoto}
+            disabled={busy}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={pendingProof ? 'Retake photo proof' : 'Take photo proof'}
+          >
+            {capturing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text style={styles.cameraButtonText}>{pendingProof ? 'Retake Photo' : 'Take Photo Proof'}</Text>
+            )}
+          </TouchableOpacity>
+          {cameraError ? <Text style={styles.errorText}>{cameraError}</Text> : null}
+          {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
+        </View>
+      ) : null}
+
+      {role === 'child' && chore.status === 'awaiting_approval' ? (
+        <View style={styles.captureBlock}>
+          <ChoreProofPreview
+            proofImageUrl={chore.proof_image_url}
+            proofExpiresAt={chore.proof_expires_at}
+            ttlLabel={ttlLabel}
+          />
+          <Text style={styles.mutedText}>Submitted for review. Waiting for parent approval.</Text>
+        </View>
+      ) : null}
+
+      {role === 'parent' ? (
+        <View style={styles.captureBlock}>
+          <ChoreProofPreview
+            proofImageUrl={chore.proof_image_url}
+            proofExpiresAt={chore.proof_expires_at}
+            ttlLabel={ttlLabel}
+          />
+          <Text style={styles.expiryNotice}>Proof photos expire automatically and are deleted after 3 hours.</Text>
+          {reviewError ? <Text style={styles.errorText}>{reviewError}</Text> : null}
+          <View style={styles.reviewActionsRow}>
+            <TouchableOpacity
+              style={[styles.rejectButton, busy && styles.disabledButton]}
+              onPress={handleReject}
+              disabled={busy}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Reject chore proof"
+            >
+              {reviewLoading === 'reject' ? (
+                <ActivityIndicator size="small" color={colors.textLight} />
+              ) : (
+                <Text style={styles.actionButtonText}>Reject</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.approveButton, busy && styles.disabledButton]}
+              onPress={handleApprove}
+              disabled={busy}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Approve chore and remove from active list"
+            >
+              {reviewLoading === 'approve' ? (
+                <ActivityIndicator size="small" color={colors.textLight} />
+              ) : (
+                <Text style={styles.actionButtonText}>Approve</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.sm },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  sectionLabel: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  ttlBadge: { backgroundColor: colors.secondarySoft, borderRadius: borderRadius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  ttlBadgeText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  rejectedNotice: { backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: borderRadius.md, padding: spacing.sm },
+  rejectedNoticeText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.danger },
+  captureBlock: { gap: spacing.sm },
+  previewBlock: { gap: spacing.xs },
+  proofImage: { width: '100%', height: 220, borderRadius: borderRadius.md, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  attachedCaption: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.success },
+  expiryNotice: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary },
+  mutedText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, lineHeight: 18 },
+  cameraButton: { minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  cameraButtonText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  reviewActionsRow: { flexDirection: 'row', gap: spacing.sm },
+  approveButton: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  rejectButton: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  actionButtonText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.textLight },
+  errorText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.danger },
+  disabledButton: { opacity: 0.5 },
+});
