@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { colors, iconSizes } from '../../theme';
 
 export interface HeaderIconProps {
@@ -147,6 +147,30 @@ export const ChevronRightIcon = React.memo(function ChevronRightIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </Svg>
+  );
+});
+
+export const HomeSwitchIcon = React.memo(function HomeSwitchIcon({
+  size = iconSizes.md,
+  color = colors.primary,
+}: HeaderIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Path d="M3 10.5L12 3l9 7.5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+});
+
+export const CalendarSwitchIcon = React.memo(function CalendarSwitchIcon({
+  size = iconSizes.md,
+  color = colors.primary,
+}: HeaderIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Rect x={3} y={5} width={18} height={16} rx={2} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M16 3v4M8 3v4M3 10h18" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 });
