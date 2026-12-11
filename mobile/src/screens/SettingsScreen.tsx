@@ -124,7 +124,7 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
               </View>
               <View style={styles.aboutInfo}>
                 <Text style={styles.aboutTitle}>Chorpy Digital Wellbeing</Text>
-                <Text style={styles.aboutVersion}>Version 1.0.0 (Expo SDK 58)</Text>
+                <Text style={styles.aboutVersion}>Version 0.1.0 (Expo SDK 58)</Text>
               </View>
             </View>
             <Text style={styles.aboutEthos}>
