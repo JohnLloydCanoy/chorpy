@@ -1,8 +1,7 @@
 {
   "project_root": "chorpy",
-  "generated_at": "2026-12-11T05:30:47.638250Z",
+  "generated_at": "2026-12-11T06:45:12.105917Z",
   "files": [
-    ".agents/agentProtocol.md",
     ".agents/instructions.md",
     ".agents/rules/global-rule.md",
     ".agents/rules/security.md",
@@ -20,6 +19,7 @@
     "README.md",
     "database/queryAdd.sql",
     "database/schema.sql",
+    "docs/update/v.0.1.0.md",
     "mobile/.claude/settings.json",
     "mobile/.gitignore",
     "mobile/AGENTS.md",
