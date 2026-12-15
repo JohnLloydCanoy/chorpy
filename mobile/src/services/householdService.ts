@@ -20,7 +20,11 @@ export const householdService = {
       p_pin: trimmed,
     });
 
-    if (error || !data) {
+    if (error) {
+      throw new Error(error.message || 'Invalid or expired Family PIN.');
+    }
+
+    if (!data) {
       throw new Error('Invalid or expired Family PIN.');
     }
 
@@ -55,11 +59,12 @@ export const householdService = {
       p_pin: trimmed,
     });
 
-    if (error || !data) {
-      throw new Error(error?.message || 'Invalid or expired Family PIN.');
+    const payload = data as (Household & { error?: string }) | null;
+    if (error || !payload || payload.error) {
+      throw new Error(payload?.error || error?.message || 'Invalid or expired Family PIN.');
     }
 
-    return data as Household;
+    return payload;
   },
 
   // Fetch the authenticated member's linked household + server clock timestamp

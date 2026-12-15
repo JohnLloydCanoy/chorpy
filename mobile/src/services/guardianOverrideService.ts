@@ -8,6 +8,25 @@ interface GuardianOverrideRecord {
   hash: string;
   overrideUntilMs: number;
   version?: 'sha256-v1';
+  failedAttempts?: number;
+  lockedUntilMs?: number;
+}
+
+export interface GuardianOverrideLockoutStatus {
+  isLockedOut: boolean;
+  remainingSeconds: number;
+  failedAttempts: number;
+}
+
+export class GuardianPinLockoutError extends Error {
+  readonly remainingSeconds: number;
+
+  constructor(remainingSeconds: number) {
+    const safeSec = Math.max(1, Math.ceil(remainingSeconds));
+    super(`Too many failed PIN attempts. Try again in ${safeSec} seconds.`);
+    this.name = 'GuardianPinLockoutError';
+    this.remainingSeconds = safeSec;
+  }
 }
 
 const LEGACY_PREFIX = '@chorpy/guardian_override';
@@ -16,6 +35,8 @@ const PIN_REGEX = /^\d{4,6}$/;
 const DEFAULT_OVERRIDE_MINUTES = 15;
 const MAX_OVERRIDE_MINUTES = 120;
 const HASH_ROUNDS = 256;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 60 * 1000;
 
 function getLegacyKey(householdId: string): string {
   return `${LEGACY_PREFIX}:${householdId.trim()}`;
@@ -87,6 +108,14 @@ function parseRecord(raw: string | null): GuardianOverrideRecord | null {
           ? parsed.overrideUntilMs
           : 0,
       version: parsed.version === 'sha256-v1' ? 'sha256-v1' : undefined,
+      failedAttempts:
+        typeof parsed.failedAttempts === 'number' && Number.isFinite(parsed.failedAttempts)
+          ? Math.max(0, Math.floor(parsed.failedAttempts))
+          : 0,
+      lockedUntilMs:
+        typeof parsed.lockedUntilMs === 'number' && Number.isFinite(parsed.lockedUntilMs)
+          ? Math.max(0, parsed.lockedUntilMs)
+          : 0,
     };
   } catch {
     return null;
@@ -142,6 +171,28 @@ async function writeRecord(householdId: string, record: GuardianOverrideRecord):
   await AsyncStorage.removeItem(legacyKey).catch(() => {});
 }
 
+export async function getGuardianOverrideLockoutStatus(
+  householdId: string
+): Promise<GuardianOverrideLockoutStatus> {
+  const record = await readRecord(householdId);
+  if (!record) {
+    return { isLockedOut: false, remainingSeconds: 0, failedAttempts: 0 };
+  }
+  const now = Date.now();
+  const lockedUntilMs = record.lockedUntilMs ?? 0;
+  if (lockedUntilMs > now) {
+    return {
+      isLockedOut: true,
+      remainingSeconds: Math.max(1, Math.ceil((lockedUntilMs - now) / 1000)),
+      failedAttempts: record.failedAttempts ?? MAX_FAILED_ATTEMPTS,
+    };
+  }
+  return {
+    isLockedOut: false,
+    remainingSeconds: 0,
+    failedAttempts: lockedUntilMs > 0 ? 0 : (record.failedAttempts ?? 0),
+  };
+}
 export async function hasGuardianOverridePin(householdId: string): Promise<boolean> {
   const record = await readRecord(householdId);
   return Boolean(record && record.salt.length > 0 && record.hash.length > 0);
@@ -164,26 +215,64 @@ export async function saveGuardianOverridePin(householdId: string, rawPin: strin
     hash,
     overrideUntilMs: existing?.overrideUntilMs ?? 0,
     version: 'sha256-v1',
+    failedAttempts: 0,
+    lockedUntilMs: 0,
   });
 }
 
 export async function verifyGuardianOverridePin(householdId: string, rawPin: string): Promise<boolean> {
   const pin = rawPin.trim();
-  if (!PIN_REGEX.test(pin)) return false;
   const record = await readRecord(householdId);
   if (!record || !record.salt || !record.hash) return false;
 
-  if (record.version === 'sha256-v1') {
-    const candidate = await hashGuardianPinAsync(pin, record.salt);
-    return constantTimeEquals(candidate, record.hash);
+  const now = Date.now();
+  const lockedUntilMs = record.lockedUntilMs ?? 0;
+  if (lockedUntilMs > now) {
+    throw new GuardianPinLockoutError(Math.ceil((lockedUntilMs - now) / 1000));
   }
 
-  const legacyCandidate = hashLegacyFnv1a(pin, record.salt);
-  if (!constantTimeEquals(legacyCandidate, record.hash)) {
+  let matched = false;
+  if (PIN_REGEX.test(pin)) {
+    if (record.version === 'sha256-v1') {
+      const candidate = await hashGuardianPinAsync(pin, record.salt);
+      matched = constantTimeEquals(candidate, record.hash);
+    } else {
+      const legacyCandidate = hashLegacyFnv1a(pin, record.salt);
+      matched = constantTimeEquals(legacyCandidate, record.hash);
+    }
+  }
+
+  if (!matched) {
+    const baseFailures = lockedUntilMs > 0 ? 0 : (record.failedAttempts ?? 0);
+    const nextAttempts = baseFailures + 1;
+    if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
+      await writeRecord(householdId, {
+        ...record,
+        failedAttempts: MAX_FAILED_ATTEMPTS,
+        lockedUntilMs: now + LOCKOUT_DURATION_MS,
+      });
+      throw new GuardianPinLockoutError(Math.ceil(LOCKOUT_DURATION_MS / 1000));
+    }
+    await writeRecord(householdId, {
+      ...record,
+      failedAttempts: nextAttempts,
+      lockedUntilMs: 0,
+    });
     return false;
   }
 
-  // Upgrade verified legacy record to CSPRNG salt + SHA-256
+  if (record.version === 'sha256-v1') {
+    if ((record.failedAttempts ?? 0) > 0 || lockedUntilMs > 0) {
+      await writeRecord(householdId, {
+        ...record,
+        failedAttempts: 0,
+        lockedUntilMs: 0,
+      }).catch(() => {});
+    }
+    return true;
+  }
+
+  // Upgrade verified legacy record to CSPRNG salt + SHA-256 and clear failures
   const newSalt = await generateSaltAsync();
   const newHash = await hashGuardianPinAsync(pin, newSalt);
   await writeRecord(householdId, {
@@ -191,6 +280,8 @@ export async function verifyGuardianOverridePin(householdId: string, rawPin: str
     hash: newHash,
     overrideUntilMs: record.overrideUntilMs,
     version: 'sha256-v1',
+    failedAttempts: 0,
+    lockedUntilMs: 0,
   }).catch(() => {});
   return true;
 }

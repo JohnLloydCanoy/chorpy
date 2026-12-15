@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Image } from 'react-native';
 import { authService } from '../services/authService';
 import { householdService } from '../services/householdService';
@@ -33,6 +33,16 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
   const [numCoParents, setNumCoParents] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pinFailedAttempts, setPinFailedAttempts] = useState(0);
+  const [pinLockoutSec, setPinLockoutSec] = useState(0);
+
+  useEffect(() => {
+    if (pinLockoutSec <= 0) return;
+    const id = setInterval(() => {
+      setPinLockoutSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [pinLockoutSec]);
 
   function handleStep1Continue(values: Step1FormData) {
     setStep1Data(values);
@@ -71,21 +81,51 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
     }
   }
 
+  function handlePinFailureMessage(rawMsg: string | undefined, fallback: string) {
+    const msg = rawMsg || fallback;
+    const lockoutMatch = msg.match(/Try again in (\d+)\s*seconds?/i);
+    if (lockoutMatch) {
+      const waitSec = Math.max(1, Number.parseInt(lockoutMatch[1], 10));
+      setPinLockoutSec(waitSec);
+      setPinFailedAttempts(0);
+      setError(msg);
+      return;
+    }
+
+    const nextAttempts = pinFailedAttempts + 1;
+    if (nextAttempts >= 5) {
+      setPinFailedAttempts(0);
+      setPinLockoutSec(60);
+      setError('Too many failed PIN attempts. Try again in 60 seconds.');
+    } else {
+      setPinFailedAttempts(nextAttempts);
+      const left = 5 - nextAttempts;
+      setError(`${msg} (${left} ${left === 1 ? 'attempt' : 'attempts'} left)`);
+    }
+  }
+
   async function handleJoinSubmit() {
+    if (pinLockoutSec > 0) return;
     if (pin.trim().length !== 6) return setError('Please enter a valid 6-digit Family PIN.');
     setError(null);
     setLoading(true);
     try {
       await householdService.verifyPin(pin);
     } catch (err: any) {
-      setError(err?.message || 'Invalid or expired Family PIN.');
+      handlePinFailureMessage(err?.message, 'Invalid or expired Family PIN.');
       setLoading(false);
       return;
     }
-    await registerAndLink(
-      (userId) => householdService.joinHouseholdWithPin(pin, userId),
-      'Failed to join family. Please check the PIN and try again.'
-    );
+    try {
+      await registerAndLink(
+        (userId) => householdService.joinHouseholdWithPin(pin, userId),
+        'Failed to join family. Please check the PIN and try again.'
+      );
+      setPinFailedAttempts(0);
+      setPinLockoutSec(0);
+    } catch {
+      // registerAndLink surfaces errors into state
+    }
   }
 
   async function handleCreateSubmit() {
@@ -127,6 +167,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
             onBack={() => { setError(null); setStep(2); }}
             loading={loading}
             error={error}
+            lockedOutSeconds={pinLockoutSec}
           />
         )}
         {step === 'create' && (

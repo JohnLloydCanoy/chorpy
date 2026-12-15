@@ -10,6 +10,7 @@ interface OnboardingJoinPinProps {
   onBack: () => void;
   loading: boolean;
   error?: string | null;
+  lockedOutSeconds?: number;
 }
 
 export function OnboardingJoinPin({
@@ -19,7 +20,9 @@ export function OnboardingJoinPin({
   onBack,
   loading,
   error,
+  lockedOutSeconds = 0,
 }: OnboardingJoinPinProps) {
+  const isLockedOut = lockedOutSeconds > 0;
   const isPinValid = pin.trim().length === 6 && /^\d{6}$/.test(pin.trim());
 
   return (
@@ -45,20 +48,22 @@ export function OnboardingJoinPin({
           onChangeText={(val) => onPinChange(val.replace(/\D/g, '').slice(0, 6))}
           keyboardType="numeric"
           maxLength={6}
-          editable={!loading}
+          editable={!loading && !isLockedOut}
           autoFocus
         />
       </View>
 
       <Text style={styles.hintText}>
-        Ask your parent or guardian to share their Circle PIN found in Settings.
+        {isLockedOut
+          ? `Too many failed attempts. Wait ${lockedOutSeconds}s before trying again.`
+          : 'Ask your parent or guardian to share their Circle PIN found in Settings.'}
       </Text>
 
       <Button
-        title="Join Family & Complete Setup"
+        title={isLockedOut ? `Try again in ${lockedOutSeconds}s` : 'Join Family & Complete Setup'}
         variant="primary"
         loading={loading}
-        disabled={!isPinValid || loading}
+        disabled={!isPinValid || loading || isLockedOut}
         onPress={onSubmit}
         style={styles.submitBtn}
       />
