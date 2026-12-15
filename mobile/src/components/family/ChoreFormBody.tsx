@@ -23,6 +23,7 @@ export interface ChoreFormBodyProps {
   submitting: boolean;
   reviewLoading?: 'approve' | 'reject' | null;
   reviewError?: string | null;
+  duplicateMatches?: Chore[];
   fieldError: string | null;
   scheduleError: string | null;
   submitError: string | null;
@@ -38,7 +39,7 @@ export interface ChoreFormBodyProps {
 export const ChoreFormBody = React.memo(function ChoreFormBody({
   isEditMode, chore, status, title, description, selectedChildId, scheduledAt, lockAt, lockMode,
   childMembers, membersLoading, membersError, submitting, reviewLoading = null, reviewError,
-  fieldError, scheduleError, submitError, onChangeTitle, onChangeDescription, onSelectChild,
+  duplicateMatches, fieldError, scheduleError, submitError, onChangeTitle, onChangeDescription, onSelectChild,
   onRetryMembers, onChangeSchedule, onApproveChore, onRejectChore,
 }: ChoreFormBodyProps) {
   const formBusy = submitting || Boolean(reviewLoading);
@@ -103,6 +104,13 @@ export const ChoreFormBody = React.memo(function ChoreFormBody({
           editable={!formBusy}
           accessibilityLabel="Chore title"
         />
+        {duplicateMatches && duplicateMatches.length > 0 ? (
+          <View style={styles.duplicateWarning}>
+            <Text style={styles.duplicateWarningText}>
+              {`Similar active chore already assigned: "${duplicateMatches[0].title}". You can still save if intentional.`}
+            </Text>
+          </View>
+        ) : null}
 
         <Text style={styles.label}>Instructions (Optional)</Text>
         <TextInput
@@ -162,5 +170,7 @@ const styles = StyleSheet.create({
   label: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryMedium, color: colors.text, marginBottom: spacing.xs, marginTop: spacing.xs },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 48, fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondary, color: colors.text },
   notesInput: { minHeight: 72, textAlignVertical: 'top' },
+  duplicateWarning: { backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: colors.warning, borderRadius: borderRadius.sm, padding: spacing.sm, marginTop: spacing.xs },
+  duplicateWarningText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.text },
   errorText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryMedium, color: colors.danger, marginTop: spacing.sm },
 });

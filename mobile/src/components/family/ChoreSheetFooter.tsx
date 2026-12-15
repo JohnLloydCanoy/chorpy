@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChoreSheetMode } from '../../hooks/useChoreSheetState';
 import { borderRadius, colors, spacing, typography } from '../../theme';
@@ -12,16 +12,20 @@ export interface ChoreSheetFooterProps {
   hasChildMembers: boolean;
   canSubmitProof: boolean;
   hasPendingProof: boolean;
+  canDelete?: boolean;
+  deleting?: boolean;
   onSave: () => void;
+  onDelete?: () => void;
   onSubmitProof: () => void;
   onCancel: () => void;
 }
 
 export const ChoreSheetFooter = React.memo(function ChoreSheetFooter({
   resolvedMode, householdId, saveLabel, submitting, reviewBusy,
-  hasChildMembers, canSubmitProof, hasPendingProof,
-  onSave, onSubmitProof, onCancel,
+  hasChildMembers, canSubmitProof, hasPendingProof, canDelete = false,
+  deleting = false, onSave, onDelete, onSubmitProof, onCancel,
 }: ChoreSheetFooterProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   if (resolvedMode === 'view') {
     const proofDisabled = !hasPendingProof || submitting;
     return (
@@ -58,18 +62,70 @@ export const ChoreSheetFooter = React.memo(function ChoreSheetFooter({
 
   if (!householdId) return null;
 
-  const saveDisabled = submitting || reviewBusy || !hasChildMembers;
+  const saveDisabled = submitting || deleting || reviewBusy || !hasChildMembers;
+  const deleteBusy = submitting || deleting || reviewBusy;
+
+  if (canDelete && confirmingDelete) {
+    return (
+      <View style={styles.footerRow}>
+        <TouchableOpacity
+          style={[styles.closeButton, styles.flexButton, deleteBusy && styles.disabledButton]}
+          onPress={() => setConfirmingDelete(false)}
+          disabled={deleteBusy}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel chore deletion"
+        >
+          <Text style={styles.closeText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.confirmDeleteButton, styles.flexButton, deleteBusy && styles.disabledButton]}
+          onPress={() => {
+            setConfirmingDelete(false);
+            onDelete?.();
+          }}
+          disabled={deleteBusy}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Confirm delete chore"
+        >
+          {deleting ? (
+            <ActivityIndicator size="small" color={colors.textLight} />
+          ) : (
+            <Text style={styles.primaryText}>Confirm Delete</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.footerRow}>
+      {canDelete ? (
+        <TouchableOpacity
+          style={[styles.deleteButton, deleteBusy && styles.disabledButton]}
+          onPress={() => setConfirmingDelete(true)}
+          disabled={deleteBusy}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Delete chore"
+        >
+          <Text style={styles.deleteText}>Delete</Text>
+        </TouchableOpacity>
+      ) : null}
       <TouchableOpacity
-        style={[styles.primaryButton, saveDisabled && styles.disabledButton]}
+        style={[
+          styles.primaryButton,
+          canDelete && styles.flexButton,
+          saveDisabled && styles.disabledButton,
+        ]}
         onPress={onSave}
         disabled={saveDisabled}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel={saveLabel}
       >
-        {submitting ? (
+        {submitting && !deleting ? (
           <ActivityIndicator size="small" color={colors.textLight} />
         ) : (
           <Text style={styles.primaryText}>{saveLabel}</Text>
@@ -87,5 +143,8 @@ const styles = StyleSheet.create({
   primaryText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.textLight },
   closeButton: { width: '100%', minHeight: 48, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   closeText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  deleteButton: { minHeight: 48, minWidth: 96, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  deleteText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.danger },
+  confirmDeleteButton: { minHeight: 48, backgroundColor: colors.danger, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   disabledButton: { opacity: 0.5 },
 });

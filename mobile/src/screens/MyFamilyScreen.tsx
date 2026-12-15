@@ -38,6 +38,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     refetch,
     createChoreOptimistic,
     updateChoreOptimistic,
+    deleteChoreOptimistic,
     submitChoreProofOptimistic,
     approveChoreOptimistic,
     rejectChoreOptimistic,
@@ -98,6 +99,13 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
       await updateChoreOptimistic(params);
     },
     [updateChoreOptimistic]
+  );
+
+  const handleDeleteChore = useCallback(
+    async (chore: Chore) => {
+      await deleteChoreOptimistic(chore);
+    },
+    [deleteChoreOptimistic]
   );
 
   const handleSubmitProof = useCallback(
@@ -219,9 +227,11 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         onRetryMembers={refetchMembers}
         onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
         onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
+        onDeleteChore={effectiveRole === 'parent' ? handleDeleteChore : undefined}
         onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
         onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
         onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
+        existingChores={visibleChores}
         onCancel={closeSheet}
       />
 

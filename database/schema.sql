@@ -364,6 +364,38 @@ create trigger on_chore_approved_device_unlock
   after update of status on public.chores
   for each row execute function public.sync_chore_approval_device_unlock();
 
+create or replace function public.sync_chore_delete_device_unlock()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1
+    from public.chores c
+    where c.assigned_child_id = old.assigned_child_id
+      and c.status in ('pending', 'rejected', 'awaiting_approval')
+      and (
+        c.lock_mode = 'immediate'
+        or c.lock_at <= timezone('utc'::text, now())
+      )
+  ) then
+    update public.devices
+      set lock_status = 'unlocked',
+          last_seen = timezone('utc'::text, now())
+      where child_id = old.assigned_child_id
+        and lock_status = 'locked';
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists on_chore_deleted_device_unlock on public.chores;
+create trigger on_chore_deleted_device_unlock
+  after delete on public.chores
+  for each row execute function public.sync_chore_delete_device_unlock();
+
 -- 7. Automatic Profile Creation on Signup Trigger
 create or replace function public.handle_new_user()
 returns trigger
@@ -962,6 +994,16 @@ create policy "Allow assigned child to submit chore proof"
     and assigned_child_id = auth.uid()
     and status = 'awaiting_approval'
     and proof_image_url is not null
+  );
+
+drop policy if exists "Allow household parents to delete chores" on public.chores;
+create policy "Allow household parents to delete chores"
+  on public.chores for delete
+  to authenticated
+  using (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
   );
 
 drop policy if exists "Allow authenticated users to read devices" on public.devices;

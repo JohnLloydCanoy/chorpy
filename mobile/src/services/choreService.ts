@@ -146,4 +146,16 @@ export const choreService = {
     if (error) throw error;
     return data as Chore;
   },
+
+  // Parent deletes a chore and cleans up any stored proof photo; device unlock runs via DB trigger
+  async deleteChore(choreId: string, proofImageUrl?: string | null): Promise<void> {
+    await deleteChoreProofPhoto(proofImageUrl);
+
+    const { error } = await supabase
+      .from('chores')
+      .delete()
+      .eq('id', choreId);
+
+    if (error) throw error;
+  },
 };

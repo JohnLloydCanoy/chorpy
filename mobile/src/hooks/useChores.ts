@@ -220,6 +220,43 @@ export function useChores(householdId?: string | null) {
     }
   }, []);
 
+  const deleteChoreOptimistic = useCallback(async (chore: Chore): Promise<void> => {
+    const target = choresRef.current.find((c) => c.id === chore.id) ?? chore;
+    const previousSnapshot = choresRef.current.find((c) => c.id === chore.id) ?? null;
+
+    setMutationError(null);
+    setPendingIds((prev) => ({ ...prev, [chore.id]: true }));
+    setChores((prev) => prev.filter((c) => c.id !== chore.id));
+
+    try {
+      await choreService.deleteChore(target.id, target.proof_image_url);
+      if (isMountedRef.current) {
+        setPendingIds((prev) => {
+          const next = { ...prev };
+          delete next[chore.id];
+          return next;
+        });
+      }
+    } catch (err: unknown) {
+      const message = extractErrorMessage(err, 'Failed to delete chore. Changes were rolled back.');
+      if (isMountedRef.current) {
+        if (previousSnapshot) {
+          setChores((prev) => {
+            const exists = prev.some((c) => c.id === previousSnapshot.id);
+            return exists ? prev : sortChoresDescending([previousSnapshot, ...prev]);
+          });
+        }
+        setPendingIds((prev) => {
+          const next = { ...prev };
+          delete next[chore.id];
+          return next;
+        });
+        setMutationError(message);
+      }
+      throw new Error(message);
+    }
+  }, []);
+
   const clearMutationError = useCallback(() => {
     setMutationError(null);
   }, []);
@@ -234,6 +271,7 @@ export function useChores(householdId?: string | null) {
     refetch: fetchChores,
     createChoreOptimistic,
     updateChoreOptimistic,
+    deleteChoreOptimistic,
     submitChoreProofOptimistic,
     approveChoreOptimistic,
     rejectChoreOptimistic,

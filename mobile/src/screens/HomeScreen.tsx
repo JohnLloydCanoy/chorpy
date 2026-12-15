@@ -40,6 +40,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
     refetch,
     createChoreOptimistic,
     updateChoreOptimistic,
+    deleteChoreOptimistic,
     submitChoreProofOptimistic,
     approveChoreOptimistic,
     rejectChoreOptimistic,
@@ -83,6 +84,13 @@ export default function HomeScreen({ role }: HomeScreenProps) {
       await updateChoreOptimistic(params);
     },
     [updateChoreOptimistic]
+  );
+
+  const handleDeleteChore = useCallback(
+    async (chore: Chore) => {
+      await deleteChoreOptimistic(chore);
+    },
+    [deleteChoreOptimistic]
   );
 
   const handleSubmitProof = useCallback(
@@ -214,9 +222,11 @@ export default function HomeScreen({ role }: HomeScreenProps) {
         onRetryMembers={refetchMembers}
         onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
         onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
+        onDeleteChore={effectiveRole === 'parent' ? handleDeleteChore : undefined}
         onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
         onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
         onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
+        existingChores={visibleChores}
         onCancel={closeSheet}
       />
     </View>
