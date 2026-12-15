@@ -964,3 +964,230 @@ drop trigger if exists on_chore_approved_device_unlock on public.chores;
 create trigger on_chore_approved_device_unlock
   after update of status on public.chores
   for each row execute function public.sync_chore_approval_device_unlock();
+
+
+-- ================================================================
+-- 8. PIN Brute-Force Rate Limiting (5 Attempts / 60s Lockout)
+-- ================================================================
+
+create table if not exists public.pin_verification_attempts (
+  bucket_key text primary key,
+  failed_attempts integer not null default 0,
+  locked_until timestamp with time zone,
+  updated_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+
+alter table public.pin_verification_attempts enable row level security;
+
+create or replace function public.get_pin_rate_limit_bucket()
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_headers jsonb;
+  v_ip text;
+begin
+  v_uid := auth.uid();
+  if v_uid is not null then
+    return 'uid:' || v_uid::text;
+  end if;
+
+  begin
+    v_headers := coalesce(nullif(current_setting('request.headers', true), '')::jsonb, '{}'::jsonb);
+  exception when others then
+    v_headers := '{}'::jsonb;
+  end;
+
+  v_ip := coalesce(
+    nullif(trim(split_part(coalesce(v_headers->>'x-forwarded-for', ''), ',', 1)), ''),
+    nullif(trim(coalesce(v_headers->>'cf-connecting-ip', '')), ''),
+    nullif(trim(coalesce(v_headers->>'x-real-ip', '')), ''),
+    'anon'
+  );
+  return 'ip:' || v_ip;
+end;
+$$;
+
+revoke all on function public.get_pin_rate_limit_bucket() from public;
+revoke all on function public.get_pin_rate_limit_bucket() from anon, authenticated;
+
+create or replace function public.record_pin_failure(p_bucket text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_attempts integer;
+begin
+  insert into public.pin_verification_attempts (bucket_key, failed_attempts, locked_until, updated_at)
+  values (p_bucket, 1, null, now())
+  on conflict (bucket_key) do update
+    set failed_attempts = case
+          when public.pin_verification_attempts.locked_until is not null
+            and public.pin_verification_attempts.locked_until <= now()
+            then 1
+          when public.pin_verification_attempts.updated_at < now() - interval '15 minutes'
+            then 1
+          else public.pin_verification_attempts.failed_attempts + 1
+        end,
+        locked_until = case
+          when (
+            case
+              when public.pin_verification_attempts.locked_until is not null
+                and public.pin_verification_attempts.locked_until <= now()
+                then 1
+              when public.pin_verification_attempts.updated_at < now() - interval '15 minutes'
+                then 1
+              else public.pin_verification_attempts.failed_attempts + 1
+            end
+          ) >= 5
+            then now() + interval '60 seconds'
+          else null
+        end,
+        updated_at = now()
+  returning failed_attempts into v_attempts;
+
+  return v_attempts;
+end;
+$$;
+
+revoke all on function public.record_pin_failure(text) from public;
+revoke all on function public.record_pin_failure(text) from anon, authenticated;
+
+create or replace function public.verify_household_pin(p_pin text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pin text;
+  v_bucket text;
+  v_locked_until timestamp with time zone;
+  v_wait integer;
+  v_valid boolean;
+begin
+  v_bucket := public.get_pin_rate_limit_bucket();
+  select locked_until
+    into v_locked_until
+    from public.pin_verification_attempts
+    where bucket_key = v_bucket;
+
+  if v_locked_until is not null and v_locked_until > now() then
+    v_wait := greatest(1, ceil(extract(epoch from (v_locked_until - now())))::integer);
+    raise exception 'Too many failed PIN attempts. Try again in % seconds.', v_wait;
+  end if;
+
+  v_pin := trim(coalesce(p_pin, ''));
+  v_valid := v_pin ~ '^\d{6}$' and exists (
+    select 1
+      from public.households
+      where pairing_pin = v_pin
+        and pin_expires_at > now()
+  );
+
+  if v_valid then
+    delete from public.pin_verification_attempts where bucket_key = v_bucket;
+    return true;
+  end if;
+
+  perform public.record_pin_failure(v_bucket);
+  return false;
+end;
+$$;
+
+create or replace function public.join_household_with_pin(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_pin text;
+  v_bucket text;
+  v_locked_until timestamp with time zone;
+  v_wait integer;
+  v_attempts integer;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  v_bucket := public.get_pin_rate_limit_bucket();
+  select locked_until
+    into v_locked_until
+    from public.pin_verification_attempts
+    where bucket_key = v_bucket;
+
+  if v_locked_until is not null and v_locked_until > now() then
+    v_wait := greatest(1, ceil(extract(epoch from (v_locked_until - now())))::integer);
+    raise exception 'Too many failed PIN attempts. Try again in % seconds.', v_wait;
+  end if;
+
+  v_pin := trim(coalesce(p_pin, ''));
+  if v_pin !~ '^\d{6}$' then
+    v_attempts := public.record_pin_failure(v_bucket);
+    if v_attempts >= 5 then
+      return jsonb_build_object(
+        'error', 'Too many failed PIN attempts. Try again in 60 seconds.',
+        'retry_after_seconds', 60
+      );
+    end if;
+    return jsonb_build_object(
+      'error', 'Invalid or expired Family PIN.',
+      'remaining_attempts', 5 - v_attempts
+    );
+  end if;
+
+  select *
+    into v_household
+    from public.households
+    where pairing_pin = v_pin
+      and pin_expires_at > now()
+    limit 1;
+
+  if not found then
+    v_attempts := public.record_pin_failure(v_bucket);
+    if v_attempts >= 5 then
+      return jsonb_build_object(
+        'error', 'Too many failed PIN attempts. Try again in 60 seconds.',
+        'retry_after_seconds', 60
+      );
+    end if;
+    return jsonb_build_object(
+      'error', 'Invalid or expired Family PIN.',
+      'remaining_attempts', 5 - v_attempts
+    );
+  end if;
+
+  delete from public.pin_verification_attempts where bucket_key = v_bucket;
+
+  select role
+    into v_role
+    from public.profiles
+    where id = v_uid;
+
+  perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
+  update public.profiles
+    set household_id = v_household.id
+    where id = v_uid;
+  perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'name', v_household.name,
+    'pairing_pin', case when v_role = 'parent' then v_household.pairing_pin else null end,
+    'pin_expires_at', case when v_role = 'parent' then v_household.pin_expires_at else null end,
+    'created_at', v_household.created_at,
+    'server_now', now()
+  );
+end;
+$$;
