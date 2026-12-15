@@ -63,6 +63,13 @@
           "cameraPermission": "Allow Chorpy to capture chore proof photos and scan family invite QR codes."
         }
       ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Chorpy to access photo storage for chore proof verification.",
+          "savePhotosPermission": "Allow Chorpy to save temporary chore proof photos."
+        }
+      ],
       "expo-notifications"
     ],
     "extra": {

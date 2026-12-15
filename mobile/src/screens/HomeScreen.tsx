@@ -1,15 +1,17 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
-import { Chore, UserRole } from '../types';
+import { Chore, ChoreStreak, UserRole } from '../types';
 import { HomeViewMode } from '../types/screenTime';
 import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
+import { getHouseholdChoreStreaks } from '../services/meritAuditService';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { useScreenTime } from '../hooks/useScreenTime';
 import { isGuardianRole, isParentOrCoParent } from '../utils/roleUtils';
 import { ChoreCalendarView } from '../components/calendar/ChoreCalendarView';
+import { ChoreStreakBanner } from '../components/home/ChoreStreakBanner';
 import { FamilyMapView } from '../components/home/FamilyMapView';
 import { FloatingAddButton } from '../components/common/FloatingAddButton';
 import { AddChoreForm } from '../components/family/AddChoreForm';
@@ -24,6 +26,7 @@ interface HomeScreenProps {
 export default function HomeScreen({ role }: HomeScreenProps) {
   const [activeView, setActiveView] = useState<HomeViewMode>('home');
   const [mapOpen, setMapOpen] = useState(false);
+  const [streaksByChildId, setStreaksByChildId] = useState<Record<string, ChoreStreak>>({});
 
   const {
     effectiveRole,
@@ -59,6 +62,33 @@ export default function HomeScreen({ role }: HomeScreenProps) {
     userId,
     childMembers,
   });
+
+  useEffect(() => {
+    if (!householdId || !userId) {
+      return;
+    }
+    let active = true;
+    void getHouseholdChoreStreaks(householdId)
+      .then((rows) => {
+        if (!active) return;
+        const nextMap: Record<string, ChoreStreak> = {};
+        rows.forEach((row) => {
+          nextMap[row.child_id] = row;
+        });
+        setStreaksByChildId(nextMap);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [householdId, userId, visibleChores]);
+
+  const activeStreakUserId = screenTime.selectedTargetUserId || userId;
+  const activeStreak = activeStreakUserId ? streaksByChildId[activeStreakUserId] ?? null : null;
+  const activeStreakChildName =
+    activeStreakUserId && isGuardianRole(effectiveRole)
+      ? memberNameMap[activeStreakUserId]
+      : undefined;
 
   const {
     isOpen,
@@ -159,15 +189,20 @@ export default function HomeScreen({ role }: HomeScreenProps) {
 
         <View style={[styles.contentSection, activeView === 'calendar' && styles.calendarBottomClearance]}>
           {activeView === 'home' ? (
-            <ScreenTimePieChart
-              role={effectiveRole}
-              userId={userId}
-              childMembers={childMembers}
-              memberNameMap={memberNameMap}
-              selectedTargetUserId={screenTime.selectedTargetUserId}
-              onSelectTargetUserId={screenTime.setSelectedTargetUserId}
-              summary={screenTime.activeSummary}
-              permissionState={screenTime.permissionState}
+            <>
+              <ChoreStreakBanner
+                streak={activeStreak}
+                childName={activeStreakChildName}
+              />
+              <ScreenTimePieChart
+                role={effectiveRole}
+                userId={userId}
+                childMembers={childMembers}
+                memberNameMap={memberNameMap}
+                selectedTargetUserId={screenTime.selectedTargetUserId}
+                onSelectTargetUserId={screenTime.setSelectedTargetUserId}
+                summary={screenTime.activeSummary}
+                permissionState={screenTime.permissionState}
               canAskAgain={screenTime.canAskAgain}
               nativeModuleAvailable={screenTime.nativeModuleAvailable}
               nativeReportSupported={screenTime.nativeReportSupported}
@@ -177,9 +212,10 @@ export default function HomeScreen({ role }: HomeScreenProps) {
               onRequestPermission={screenTime.requestPermission}
               onRetry={screenTime.refreshScreenTime}
               onUpdateDailyLimit={isParentOrCoParent(effectiveRole) ? screenTime.updateChildDailyLimit : undefined}
-              limitSaving={screenTime.limitSaving}
-              limitError={screenTime.limitError}
-            />
+                limitSaving={screenTime.limitSaving}
+                limitError={screenTime.limitError}
+              />
+            </>
           ) : (
             <ChoreCalendarView
               chores={visibleChores}

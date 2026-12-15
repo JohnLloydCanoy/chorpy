@@ -4,6 +4,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { authService, UpdateProfileParams } from '../services/authService';
 import { householdService } from '../services/householdService';
+import { AuditLogCard } from '../components/settings/AuditLogCard';
 import { DeviceProtectionCard } from '../components/settings/DeviceProtectionCard';
 import { HouseholdPinCard } from '../components/settings/HouseholdPinCard';
 import { ProfileHeaderCard } from '../components/settings/ProfileHeaderCard';
@@ -163,6 +164,11 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
               householdId={profile?.household_id ?? null}
               effectiveRole={effectiveRole}
               realRole={profile?.role ?? null}
+              isDemoMode={isDemoMode}
+            />
+            <AuditLogCard
+              householdId={profile?.household_id ?? null}
+              role={effectiveRole}
               isDemoMode={isDemoMode}
             />
             <View style={styles.card}>

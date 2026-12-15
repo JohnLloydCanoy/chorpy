@@ -1575,3 +1575,250 @@ end;
 $$;
 
 revoke all on function public.cleanup_expired_chore_proofs() from public;
+
+
+-- ================================================================
+-- 10. Merit Screen-Time Banking, Chore Streaks & Security Audit Trail
+-- ================================================================
+
+create table if not exists public.chore_streaks (
+    child_id uuid primary key references public.profiles(id) on delete cascade,
+    household_id uuid not null references public.households(id) on delete cascade,
+    current_streak integer not null default 0 check (current_streak >= 0),
+    longest_streak integer not null default 0 check (longest_streak >= 0),
+    total_approved integer not null default 0 check (total_approved >= 0),
+    bonus_minutes_earned integer not null default 0 check (bonus_minutes_earned >= 0),
+    last_approved_date date,
+    updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+create index if not exists idx_chore_streaks_household
+  on public.chore_streaks (household_id, current_streak desc);
+
+alter table public.chore_streaks enable row level security;
+
+drop policy if exists "Allow household members to read chore streaks" on public.chore_streaks;
+create policy "Allow household members to read chore streaks"
+  on public.chore_streaks for select
+  to authenticated
+  using (household_id = public.get_my_household_id());
+
+create table if not exists public.household_audit_logs (
+    id uuid primary key default uuid_generate_v4(),
+    household_id uuid not null references public.households(id) on delete cascade,
+    actor_id uuid references public.profiles(id) on delete set null,
+    event_type text not null check (
+      event_type in (
+        'chore_approved',
+        'chore_rejected',
+        'device_locked',
+        'device_unlocked',
+        'override_activated',
+        'override_failed',
+        'override_pin_updated'
+      )
+    ),
+    summary text not null,
+    metadata jsonb not null default '{}'::jsonb,
+    created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+create index if not exists idx_household_audit_logs_household_created
+  on public.household_audit_logs (household_id, created_at desc);
+
+alter table public.household_audit_logs enable row level security;
+
+drop policy if exists "Allow household guardians to read audit logs" on public.household_audit_logs;
+create policy "Allow household guardians to read audit logs"
+  on public.household_audit_logs for select
+  to authenticated
+  using (
+    household_id = public.get_my_household_id()
+    and public.is_my_role_guardian()
+  );
+
+create or replace function public.log_household_audit_event(
+  p_event_type text,
+  p_summary text,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_household_id uuid;
+  v_clean_summary text;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  v_household_id := public.get_my_household_id();
+  if v_household_id is null then
+    return;
+  end if;
+
+  if p_event_type not in (
+    'chore_approved',
+    'chore_rejected',
+    'device_locked',
+    'device_unlocked',
+    'override_activated',
+    'override_failed',
+    'override_pin_updated'
+  ) then
+    raise exception 'Unsupported audit event type.';
+  end if;
+
+  v_clean_summary := coalesce(nullif(left(trim(p_summary), 240), ''), p_event_type);
+
+  insert into public.household_audit_logs (
+    household_id,
+    actor_id,
+    event_type,
+    summary,
+    metadata
+  )
+  values (
+    v_household_id,
+    v_uid,
+    p_event_type,
+    v_clean_summary,
+    coalesce(p_metadata, '{}'::jsonb)
+  );
+end;
+$$;
+
+revoke all on function public.log_household_audit_event(text, text, jsonb) from public;
+grant execute on function public.log_household_audit_event(text, text, jsonb) to authenticated;
+
+create or replace function public.award_chore_approval_merit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_today date;
+  v_existing public.chore_streaks%rowtype;
+  v_next_streak integer;
+begin
+  if new.status = 'approved' and old.status is distinct from 'approved' then
+    v_today := (timezone('utc'::text, now()))::date;
+
+    select *
+      into v_existing
+      from public.chore_streaks
+      where child_id = new.assigned_child_id;
+
+    if not found then
+      v_next_streak := 1;
+      insert into public.chore_streaks (
+        child_id,
+        household_id,
+        current_streak,
+        longest_streak,
+        total_approved,
+        bonus_minutes_earned,
+        last_approved_date,
+        updated_at
+      )
+      values (
+        new.assigned_child_id,
+        new.household_id,
+        1,
+        1,
+        1,
+        15,
+        v_today,
+        timezone('utc'::text, now())
+      );
+    else
+      if v_existing.last_approved_date = v_today then
+        v_next_streak := greatest(1, v_existing.current_streak);
+      elsif v_existing.last_approved_date = (v_today - 1) then
+        v_next_streak := v_existing.current_streak + 1;
+      else
+        v_next_streak := 1;
+      end if;
+
+      update public.chore_streaks
+        set household_id = new.household_id,
+            current_streak = v_next_streak,
+            longest_streak = greatest(v_existing.longest_streak, v_next_streak),
+            total_approved = v_existing.total_approved + 1,
+            bonus_minutes_earned = v_existing.bonus_minutes_earned + 15,
+            last_approved_date = v_today,
+            updated_at = timezone('utc'::text, now())
+        where child_id = new.assigned_child_id;
+    end if;
+
+    insert into public.screen_time_summaries (
+      household_id,
+      user_id,
+      summary_date,
+      total_minutes,
+      daily_limit_minutes,
+      platform,
+      source
+    )
+    values (
+      new.household_id,
+      new.assigned_child_id,
+      v_today,
+      0,
+      135,
+      'unknown',
+      'chore-merit'
+    )
+    on conflict (user_id, summary_date) do update
+      set daily_limit_minutes = least(1440, public.screen_time_summaries.daily_limit_minutes + 15),
+          updated_at = timezone('utc'::text, now());
+
+    insert into public.household_audit_logs (
+      household_id,
+      actor_id,
+      event_type,
+      summary,
+      metadata
+    )
+    values (
+      new.household_id,
+      auth.uid(),
+      'chore_approved',
+      left('Approved "' || coalesce(new.title, 'Chore') || '" (+15m screen time)', 240),
+      jsonb_build_object('chore_id', new.id, 'child_id', new.assigned_child_id, 'bonus_minutes', 15)
+    );
+  elsif new.status = 'rejected' and old.status is distinct from 'rejected' then
+    insert into public.household_audit_logs (
+      household_id,
+      actor_id,
+      event_type,
+      summary,
+      metadata
+    )
+    values (
+      new.household_id,
+      auth.uid(),
+      'chore_rejected',
+      left('Rejected "' || coalesce(new.title, 'Chore') || '"', 240),
+      jsonb_build_object(
+        'chore_id', new.id,
+        'child_id', new.assigned_child_id,
+        'reason', coalesce(new.rejection_reason, '')
+      )
+    );
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_chore_merit_and_audit on public.chores;
+create trigger on_chore_merit_and_audit
+  after update of status on public.chores
+  for each row execute function public.award_chore_approval_merit();

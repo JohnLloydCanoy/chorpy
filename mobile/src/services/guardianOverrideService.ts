@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { householdService } from './householdService';
+import { recordAuditEvent } from './meritAuditService';
 
 interface GuardianOverrideRecord {
   salt: string;
@@ -234,6 +235,7 @@ export async function saveGuardianOverridePin(householdId: string, rawPin: strin
     failedAttempts: 0,
     lockedUntilMs: 0,
   });
+  void recordAuditEvent('override_pin_updated', 'Guardian Override PIN updated.');
 }
 
 export async function syncGuardianOverridePinFromCloud(householdId: string): Promise<boolean> {
@@ -303,6 +305,10 @@ export async function verifyGuardianOverridePin(householdId: string, rawPin: str
         failedAttempts: MAX_FAILED_ATTEMPTS,
         lockedUntilMs: now + LOCKOUT_DURATION_MS,
       });
+      void recordAuditEvent(
+        'override_failed',
+        'Guardian Override PIN locked after 5 failed attempts.'
+      );
       throw new GuardianPinLockoutError(Math.ceil(LOCKOUT_DURATION_MS / 1000));
     }
     await writeRecord(householdId, {
@@ -310,6 +316,10 @@ export async function verifyGuardianOverridePin(householdId: string, rawPin: str
       failedAttempts: nextAttempts,
       lockedUntilMs: 0,
     });
+    void recordAuditEvent(
+      'override_failed',
+      `Failed Guardian Override PIN attempt (${nextAttempts}/${MAX_FAILED_ATTEMPTS}).`
+    );
     return false;
   }
 
@@ -361,6 +371,10 @@ export async function grantTemporaryOverride(
     overrideUntilMs: untilMs,
     version: existing?.version,
   });
+  void recordAuditEvent(
+    'override_activated',
+    `Temporary Guardian Override enabled for ${safeMinutes} minutes.`
+  );
   return untilMs;
 }
 

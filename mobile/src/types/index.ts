@@ -89,3 +89,33 @@ export interface PanicAlert {
   acknowledged_at: string | null;
   created_at: string;
 }
+
+export interface ChoreStreak {
+  child_id: string;
+  household_id: string;
+  current_streak: number;
+  longest_streak: number;
+  total_approved: number;
+  bonus_minutes_earned: number;
+  last_approved_date: string | null;
+  updated_at: string;
+}
+
+export type AuditEventType =
+  | 'chore_approved'
+  | 'chore_rejected'
+  | 'device_locked'
+  | 'device_unlocked'
+  | 'override_activated'
+  | 'override_failed'
+  | 'override_pin_updated';
+
+export interface HouseholdAuditLog {
+  id: string;
+  household_id: string;
+  actor_id: string | null;
+  event_type: AuditEventType;
+  summary: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}

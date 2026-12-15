@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { Camera } from 'expo-camera';
 import * as Location from 'expo-location';
+import * as MediaLibrary from 'expo-media-library';
 import {
   getDeviceProtectionStatus,
   openOverlayPermissionSettings,
@@ -9,7 +10,7 @@ import {
 } from '../services/nativeDeviceLockService';
 import { UserRole } from '../types';
 
-export type ChildPermissionId = 'camera' | 'location' | 'overlay' | 'screenTime';
+export type ChildPermissionId = 'camera' | 'mediaLibrary' | 'location' | 'overlay' | 'screenTime';
 
 export interface ChildPermissionItem {
   id: ChildPermissionId;
@@ -63,8 +64,9 @@ export function useChildPermissionsGate({
   const refreshPermissions = useCallback(async () => {
     if (!isEligible) return;
     try {
-      const [cam, loc, protection] = await Promise.all([
-        ImagePicker.getCameraPermissionsAsync(),
+      const [cam, media, loc, protection] = await Promise.all([
+        Camera.getCameraPermissionsAsync(),
+        MediaLibrary.getPermissionsAsync(),
         Location.getForegroundPermissionsAsync(),
         getDeviceProtectionStatus('child'),
       ]);
@@ -76,6 +78,14 @@ export function useChildPermissionsGate({
           subtitle: 'Required to capture live chore proof photos.',
           granted: cam.granted,
           canAskAgain: cam.canAskAgain ?? true,
+          required: true,
+        },
+        {
+          id: 'mediaLibrary',
+          title: 'Photo & Media Storage',
+          subtitle: 'Required to temporarily process and upload chore proof photos.',
+          granted: media.granted,
+          canAskAgain: media.canAskAgain ?? true,
           required: true,
         },
         {
@@ -147,10 +157,21 @@ export function useChildPermissionsGate({
           if (current && !current.canAskAgain) {
             await Linking.openSettings();
           } else {
-            const res = await ImagePicker.requestCameraPermissionsAsync();
+            const res = await Camera.requestCameraPermissionsAsync();
             if (!res.granted && !res.canAskAgain) {
               setItems((prev) =>
                 prev.map((item) => (item.id === 'camera' ? { ...item, canAskAgain: false } : item))
+              );
+            }
+          }
+        } else if (id === 'mediaLibrary') {
+          if (current && !current.canAskAgain) {
+            await Linking.openSettings();
+          } else {
+            const res = await MediaLibrary.requestPermissionsAsync();
+            if (!res.granted && !res.canAskAgain) {
+              setItems((prev) =>
+                prev.map((item) => (item.id === 'mediaLibrary' ? { ...item, canAskAgain: false } : item))
               );
             }
           }
