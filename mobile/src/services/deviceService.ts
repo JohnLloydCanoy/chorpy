@@ -55,6 +55,19 @@ export const deviceService = {
     return data as Device | null;
   },
 
+  // Fetch latest device records for a list of child IDs
+  async getDevicesByChildIds(childIds: string[]): Promise<Device[]> {
+    if (childIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from('devices')
+      .select('*')
+      .in('child_id', childIds)
+      .order('last_seen', { ascending: false });
+
+    if (error) throw error;
+    return (data as Device[]) ?? [];
+  },
+
   // Ensure a child account has a registered device row and refresh last_seen
   async ensureChildDeviceRegistered(childId: string, deviceName: string): Promise<Device> {
     const safeName = deviceName.trim() || 'Child Device';

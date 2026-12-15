@@ -1,7 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
+import { useHouseholdDevices } from '../hooks/useHouseholdDevices';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
@@ -52,6 +53,15 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
   const [activeTab, setActiveTab] = useState<FamilySubTab>('chores');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
 
+  const childIds = useMemo(() => childMembers.map((c) => c.id), [childMembers]);
+  const {
+    devicesByChildId,
+    pendingDeviceIds,
+    deviceError,
+    refetchDevices,
+    toggleDeviceLock,
+  } = useHouseholdDevices(childIds, effectiveRole === 'parent');
+
   const {
     isOpen,
     mode,
@@ -63,6 +73,11 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     closeSheet,
   } = useChoreSheetState(effectiveRole);
 
+  const handleRefreshFamily = useCallback(() => {
+    void refetchMembers();
+    void refetchDevices();
+  }, [refetchDevices, refetchMembers]);
+
   const handleSelectTab = useCallback(
     (tab: FamilySubTab) => {
       setActiveTab(tab);
@@ -70,9 +85,10 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
       setIsInviteModalOpen(false);
       if (tab === 'family') {
         void refetchMembers();
+        void refetchDevices();
       }
     },
-    [closeSheet, refetchMembers]
+    [closeSheet, refetchDevices, refetchMembers]
   );
 
   const handleOpenInviteModal = useCallback(() => {
@@ -191,7 +207,12 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
               error={membersError}
               hasHousehold={hasHousehold}
               currentUserId={userId}
-              onRetry={refetchMembers}
+              devicesByChildId={effectiveRole === 'parent' ? devicesByChildId : undefined}
+              pendingDeviceIds={pendingDeviceIds}
+              deviceError={deviceError}
+              canToggleLock={effectiveRole === 'parent'}
+              onToggleDeviceLock={effectiveRole === 'parent' ? toggleDeviceLock : undefined}
+              onRetry={handleRefreshFamily}
             />
           </View>
         )}

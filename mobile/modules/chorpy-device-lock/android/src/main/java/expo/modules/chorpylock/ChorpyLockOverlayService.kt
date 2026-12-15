@@ -131,9 +131,16 @@ class ChorpyLockOverlayService : Service() {
         windowType,
         flags,
         PixelFormat.TRANSLUCENT
-      ).apply { gravity = Gravity.CENTER }
+      ).apply {
+        gravity = Gravity.CENTER
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+      }
       try {
         wm.addView(view, params)
+        view.applyImmersiveSticky()
         overlayView = view
       } catch (_: Exception) {
         overlayView = null

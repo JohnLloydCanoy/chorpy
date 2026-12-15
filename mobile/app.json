@@ -50,7 +50,13 @@
           "microphonePermission": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Chorpy to use your location for safety check-ins and Emergency SOS."
+        }
+      ]
     ],
     "extra": {
       "expoScreenTime": {

@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, PendingChoreProof, UserRole } from '../../types';
 import { getChoreProofRemainingLabel } from '../../services/choreProofStorageService';
+import { compressChoreProofPhoto } from '../../utils/choreProofCompression';
 import { ChoreProofPreview } from './ChoreProofPreview';
 
 export interface ChoreProofSectionProps {
@@ -32,6 +33,7 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
 }: ChoreProofSectionProps) {
   const [capturing, setCapturing] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraDeniedPermanently, setCameraDeniedPermanently] = useState(false);
   const [showRejectComposer, setShowRejectComposer] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -47,9 +49,11 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
+        setCameraDeniedPermanently(!permission.canAskAgain);
         setCameraError('Camera permission is required to capture chore proof. Please enable camera access.');
         return;
       }
+      setCameraDeniedPermanently(false);
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         quality: 0.7,
@@ -57,11 +61,16 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       const asset = result.assets[0];
-      if (!asset.base64) {
-        setCameraError('Photo data could not be read from the camera. Please try again.');
-        return;
+      try {
+        const compressed = await compressChoreProofPhoto(asset.uri, asset.width, asset.height);
+        onCapturePhoto(compressed);
+      } catch {
+        if (!asset.base64) {
+          setCameraError('Photo data could not be read from the camera. Please try again.');
+          return;
+        }
+        onCapturePhoto({ uri: asset.uri, base64: asset.base64, mimeType: asset.mimeType || 'image/jpeg' });
       }
-      onCapturePhoto({ uri: asset.uri, base64: asset.base64, mimeType: asset.mimeType || 'image/jpeg' });
     } catch (err: unknown) {
       setCameraError(
         err instanceof Error && err.message.trim() ? err.message : 'Unable to open camera. Please try again.'
@@ -145,6 +154,17 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
             )}
           </TouchableOpacity>
           {cameraError ? <Text style={styles.errorText}>{cameraError}</Text> : null}
+          {cameraDeniedPermanently ? (
+            <TouchableOpacity
+              style={styles.settingsButton}
+              onPress={() => void Linking.openSettings()}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Open app settings to enable camera"
+            >
+              <Text style={styles.settingsButtonText}>Open App Settings</Text>
+            </TouchableOpacity>
+          ) : null}
           {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
         </View>
       ) : null}
@@ -278,6 +298,8 @@ const styles = StyleSheet.create({
   mutedText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, lineHeight: 18 },
   cameraButton: { minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   cameraButtonText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  settingsButton: { minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  settingsButtonText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.danger },
   reviewActionsRow: { flexDirection: 'row', gap: spacing.sm },
   approveButton: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   rejectButton: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },

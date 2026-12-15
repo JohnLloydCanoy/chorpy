@@ -5,6 +5,8 @@ import { borderRadius, colors, iconSizes, spacing, typography } from '../../them
 
 export interface ChildLockHeaderProps {
   actionableCount: number;
+  completedCount?: number;
+  totalCount?: number;
   canDrawOverlays: boolean;
   isPartial: boolean;
   choresError: string | null;
@@ -30,12 +32,15 @@ const LockShieldIcon = React.memo(function LockShieldIcon() {
 
 export const ChildLockHeader = React.memo(function ChildLockHeader({
   actionableCount,
+  completedCount = 0,
+  totalCount = 0,
   canDrawOverlays,
   isPartial,
   choresError,
   onOpenOverlaySettings,
   onRetrySync,
 }: ChildLockHeaderProps) {
+  const progressPct = totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0;
   const subtitleText =
     actionableCount > 0
       ? `Complete ${actionableCount} assigned ${actionableCount === 1 ? 'chore' : 'chores'} and submit photo proof to unlock.`
@@ -51,6 +56,17 @@ export const ChildLockHeader = React.memo(function ChildLockHeader({
           <Text style={styles.eyebrow}>CHORPY DEVICE PROTECTION</Text>
           <Text style={styles.heroTitle}>Device Locked Until Chores Are Done</Text>
           <Text style={styles.heroSubtitle}>{subtitleText}</Text>
+          {totalCount > 0 ? (
+            <View style={styles.progressWrap}>
+              <View style={styles.progressLabelRow}>
+                <Text style={styles.progressLabel}>{`${completedCount} of ${totalCount} Chores Done`}</Text>
+                <Text style={styles.progressPct}>{`${progressPct}%`}</Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -103,6 +119,12 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.xs, color: colors.secondary, letterSpacing: 0.7 },
   heroTitle: { fontFamily: typography.fontFamily.mainBold, fontSize: typography.fontSizes.lg, color: colors.textLight },
   heroSubtitle: { fontFamily: typography.fontFamily.secondary, fontSize: typography.fontSizes.xs, color: colors.textMuted, lineHeight: 18 },
+  progressWrap: { marginTop: spacing.xs, gap: 4 },
+  progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  progressLabel: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.xs, color: colors.secondary },
+  progressPct: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.xs, color: colors.textLight },
+  progressTrack: { height: 6, borderRadius: borderRadius.full, backgroundColor: colors.borderDark, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: borderRadius.full, backgroundColor: colors.secondary },
   overlayBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.warningSoft, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.warning, padding: spacing.sm, gap: spacing.sm },
   bannerCopy: { flex: 1 },
   bannerTitle: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.xs, color: colors.text },

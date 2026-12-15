@@ -46,6 +46,8 @@ export const ChildLockScreen = React.memo(function ChildLockScreen({
     canDrawOverlays,
     dueOrActiveChildChores,
     lockScreenChores,
+    completedChoresCount,
+    totalChoresCount,
     choresLoading,
     choresError,
     isPartial,
@@ -108,6 +110,8 @@ export const ChildLockScreen = React.memo(function ChildLockScreen({
       <View style={styles.root}>
         <ChildLockHeader
           actionableCount={dueOrActiveChildChores.length}
+          completedCount={completedChoresCount}
+          totalCount={totalChoresCount}
           canDrawOverlays={canDrawOverlays}
           isPartial={isPartial}
           choresError={choresError}

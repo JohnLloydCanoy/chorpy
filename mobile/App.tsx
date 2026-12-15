@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
@@ -11,6 +11,7 @@ import { NotificationProvider } from './src/context/NotificationContext';
 import { useAdaptiveStatusBar } from './src/hooks/useAdaptiveStatusBar';
 import { useAppSplash } from './src/hooks/useAppSplash';
 import { useChildLockCoordinator } from './src/hooks/useChildLockCoordinator';
+import { useChildPermissionsGate } from './src/hooks/useChildPermissionsGate';
 import { SafeAreaScreen } from './src/components/common/SafeAreaScreen';
 import { ErrorBoundary } from './src/components/common/ErrorBoundary';
 import { AuthenticatedHeader } from './src/components/navigation/AuthenticatedHeader';
@@ -18,8 +19,10 @@ import { MainNavBar, ScreenName } from './src/components/navigation/MainNavBar';
 import AppLoaderScreen from './src/screens/AppLoaderScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import { ChildLockScreen } from './src/screens/ChildLockScreen';
+import { UnlockCelebrationModal } from './src/components/lock/UnlockCelebrationModal';
 import HomeScreen from './src/screens/HomeScreen';
 import MyFamilyScreen from './src/screens/MyFamilyScreen';
+import { PermissionHandshakeScreen } from './src/screens/PermissionHandshakeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import { colors, spacing, borderRadius, typography } from './src/theme';
 
@@ -57,6 +60,26 @@ function AppContent() {
     isDemoMode,
   });
   const showChildLockGate = isAuthenticated && childLock.isLocked;
+  const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const wasLockedRef = useRef(false);
+
+  useEffect(() => {
+    const justUnlockedByApproval =
+      wasLockedRef.current &&
+      !showChildLockGate &&
+      childLock.isLockEligible &&
+      !childLock.isRawDeviceLocked;
+    wasLockedRef.current = showChildLockGate;
+    if (justUnlockedByApproval) {
+      void Promise.resolve().then(() => setCelebrationOpen(true));
+    }
+  }, [childLock.isLockEligible, childLock.isRawDeviceLocked, showChildLockGate]);
+  const permissionsGate = useChildPermissionsGate({
+    isAuthenticated,
+    isDemoMode,
+    realRole: profile?.role ?? null,
+    effectiveRole,
+  });
   const activeStatusBarSurface = !isStartupOrDemo && isAuthenticated
     ? showChildLockGate && !childLock.choreSheet.isOpen
       ? colors.surfaceDark
@@ -155,6 +178,16 @@ function AppContent() {
         <StatusBar style={barStyle} animated />
         {showChildLockGate ? (
           <ChildLockScreen coordinator={childLock} />
+        ) : permissionsGate.isGateBlocking ? (
+          <PermissionHandshakeScreen
+            items={permissionsGate.items}
+            loading={permissionsGate.loading}
+            error={permissionsGate.error}
+            busyId={permissionsGate.busyId}
+            onRequestPermission={permissionsGate.requestPermission}
+            onRecheck={permissionsGate.refreshPermissions}
+            onSignOut={handleSignOut}
+          />
         ) : (
           <SafeAreaScreen
             edges={SAFE_ALL_EDGES}
@@ -183,6 +216,11 @@ function AppContent() {
           </SafeAreaScreen>
         )}
         <AddChoreOverlayHost />
+        <UnlockCelebrationModal
+          visible={celebrationOpen}
+          childDisplayName={childLock.childDisplayName}
+          onDismiss={() => setCelebrationOpen(false)}
+        />
       </AddChoreOverlayProvider>
     </NotificationProvider>
   );
