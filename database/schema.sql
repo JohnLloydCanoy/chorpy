@@ -10,6 +10,7 @@ create or replace function public.enable_rls_on_new_tables()
 returns event_trigger
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   obj record;
@@ -175,6 +176,73 @@ $$;
 revoke all on function public.get_my_role() from public;
 grant execute on function public.get_my_role() to authenticated;
 
+create or replace function public.enforce_profile_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null then
+    if new.id is distinct from old.id then
+      raise exception 'Profile ID cannot be changed.';
+    end if;
+    if new.email is distinct from old.email then
+      raise exception 'Profile email cannot be changed directly.';
+    end if;
+    if new.role is distinct from old.role then
+      raise exception 'Profile role cannot be changed directly.';
+    end if;
+    if new.created_at is distinct from old.created_at then
+      raise exception 'Profile creation timestamp cannot be changed.';
+    end if;
+    if new.household_id is distinct from old.household_id
+      and current_setting('chorpy.allow_profile_household_mutation', true) is distinct from 'on'
+    then
+      raise exception 'Household membership must be updated through a valid household RPC.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_profile_before_update_guard on public.profiles;
+create trigger on_profile_before_update_guard
+  before update on public.profiles
+  for each row execute function public.enforce_profile_update_guard();
+
+create or replace function public.enforce_device_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null then
+    if new.id is distinct from old.id then
+      raise exception 'Device ID cannot be changed.';
+    end if;
+    if new.child_id is distinct from old.child_id then
+      raise exception 'Device owner cannot be changed.';
+    end if;
+    if public.get_my_role() is distinct from 'parent'
+      and new.lock_status is distinct from old.lock_status
+      and new.lock_status <> 'locked'
+    then
+      raise exception 'Only household parents can unlock a child device.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_device_before_update_guard on public.devices;
+create trigger on_device_before_update_guard
+  before update on public.devices
+  for each row execute function public.enforce_device_update_guard();
+
 create or replace function public.enforce_chore_update_guard()
 returns trigger
 language plpgsql
@@ -255,7 +323,11 @@ create trigger on_chore_synced_immediate_lock
 
 -- 7. Automatic Profile Creation on Signup Trigger
 create or replace function public.handle_new_user()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
   insert into public.profiles (id, email, full_name, phone_number, date_of_birth, age, role)
   values (
@@ -269,7 +341,7 @@ begin
   );
   return new;
 end;
-$$ language plpgsql security definer;
+$$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -386,9 +458,11 @@ begin
   values (v_name, v_pin, v_expires)
   returning * into v_household;
 
+  perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
   update public.profiles
     set household_id = v_household.id
     where id = v_uid;
+  perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
 
   return jsonb_build_object(
     'id', v_household.id,
@@ -503,9 +577,11 @@ begin
     from public.profiles
     where id = v_uid;
 
+  perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
   update public.profiles
     set household_id = v_household.id
     where id = v_uid;
+  perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
 
   return jsonb_build_object(
     'id', v_household.id,
@@ -613,9 +689,12 @@ create policy "Allow household members to read co-member profiles"
     )
   );
 
+drop policy if exists "Allow users to update their own profile" on public.profiles;
 create policy "Allow users to update their own profile"
   on public.profiles for update
-  using (auth.uid() = id);
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
 
 drop policy if exists "Allow authenticated users to read households" on public.households;
 drop policy if exists "Allow authenticated users to create households" on public.households;

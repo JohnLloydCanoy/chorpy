@@ -691,3 +691,236 @@ $$;
 --   );
 --   $$
 -- );
+
+
+-- ================================================================
+-- 6. Privilege-Escalation Guards & SECURITY DEFINER Hardening
+--    (profiles/devices BEFORE UPDATE guards + search_path = public)
+-- ================================================================
+
+create or replace function public.enable_rls_on_new_tables()
+returns event_trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  obj record;
+begin
+  for obj in select * from pg_event_trigger_ddl_commands() where command_tag in ('CREATE TABLE', 'CREATE TABLE AS')
+  loop
+    if obj.schema_name = 'public' then
+      execute format('alter table %s enable row level security;', obj.object_identity);
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, full_name, phone_number, date_of_birth, age, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'full_name', 'User'),
+    new.raw_user_meta_data->>'phone_number',
+    (new.raw_user_meta_data->>'date_of_birth')::date,
+    (new.raw_user_meta_data->>'age')::integer,
+    coalesce(new.raw_user_meta_data->>'role', 'child')
+  );
+  return new;
+end;
+$$;
+
+create or replace function public.enforce_profile_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null then
+    if new.id is distinct from old.id then
+      raise exception 'Profile ID cannot be changed.';
+    end if;
+    if new.email is distinct from old.email then
+      raise exception 'Profile email cannot be changed directly.';
+    end if;
+    if new.role is distinct from old.role then
+      raise exception 'Profile role cannot be changed directly.';
+    end if;
+    if new.created_at is distinct from old.created_at then
+      raise exception 'Profile creation timestamp cannot be changed.';
+    end if;
+    if new.household_id is distinct from old.household_id
+      and current_setting('chorpy.allow_profile_household_mutation', true) is distinct from 'on'
+    then
+      raise exception 'Household membership must be updated through a valid household RPC.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_profile_before_update_guard on public.profiles;
+create trigger on_profile_before_update_guard
+  before update on public.profiles
+  for each row execute function public.enforce_profile_update_guard();
+
+create or replace function public.create_household_with_pin(p_name text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_name text;
+  v_pin varchar(6);
+  v_now timestamp with time zone;
+  v_expires timestamp with time zone;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  select role
+    into v_role
+    from public.profiles
+    where id = v_uid;
+
+  if v_role is distinct from 'parent' then
+    raise exception 'Only parent accounts can create a household.';
+  end if;
+
+  v_name := trim(coalesce(p_name, ''));
+  if v_name = '' then
+    raise exception 'Household name is required.';
+  end if;
+
+  v_pin := public.allocate_household_pin();
+  v_now := now();
+  v_expires := v_now + interval '30 minutes';
+
+  insert into public.households (name, pairing_pin, pin_expires_at)
+  values (v_name, v_pin, v_expires)
+  returning * into v_household;
+
+  perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
+  update public.profiles
+    set household_id = v_household.id
+    where id = v_uid;
+  perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'name', v_household.name,
+    'pairing_pin', v_household.pairing_pin,
+    'pin_expires_at', v_household.pin_expires_at,
+    'created_at', v_household.created_at,
+    'server_now', v_now
+  );
+end;
+$$;
+
+create or replace function public.join_household_with_pin(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_pin text;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  v_pin := trim(coalesce(p_pin, ''));
+  if v_pin !~ '^\d{6}$' then
+    raise exception 'Invalid or expired Family PIN.';
+  end if;
+
+  select *
+    into v_household
+    from public.households
+    where pairing_pin = v_pin
+      and pin_expires_at > now()
+    limit 1;
+
+  if not found then
+    raise exception 'Invalid or expired Family PIN.';
+  end if;
+
+  select role
+    into v_role
+    from public.profiles
+    where id = v_uid;
+
+  perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
+  update public.profiles
+    set household_id = v_household.id
+    where id = v_uid;
+  perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'name', v_household.name,
+    'pairing_pin', case when v_role = 'parent' then v_household.pairing_pin else null end,
+    'pin_expires_at', case when v_role = 'parent' then v_household.pin_expires_at else null end,
+    'created_at', v_household.created_at,
+    'server_now', now()
+  );
+end;
+$$;
+
+drop policy if exists "Allow users to update their own profile" on public.profiles;
+create policy "Allow users to update their own profile"
+  on public.profiles for update
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+create or replace function public.enforce_device_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null then
+    if new.id is distinct from old.id then
+      raise exception 'Device ID cannot be changed.';
+    end if;
+    if new.child_id is distinct from old.child_id then
+      raise exception 'Device owner cannot be changed.';
+    end if;
+    if public.get_my_role() is distinct from 'parent'
+      and new.lock_status is distinct from old.lock_status
+      and new.lock_status <> 'locked'
+    then
+      raise exception 'Only household parents can unlock a child device.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_device_before_update_guard on public.devices;
+create trigger on_device_before_update_guard
+  before update on public.devices
+  for each row execute function public.enforce_device_update_guard();
