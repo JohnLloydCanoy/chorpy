@@ -1,9 +1,9 @@
-jest.mock('expo-location', () => ({}));
-
 import {
   calculateHaversineDistanceMeters,
   evaluateGeofencePresence,
 } from '../geofenceUtils';
+
+jest.mock('expo-location', () => ({}));
 
 describe('geofenceUtils', () => {
   it('returns 0 meters for identical coordinates', () => {

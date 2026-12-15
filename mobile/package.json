@@ -52,7 +52,8 @@
     "test": "jest"
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "cacheDirectory": "<rootDir>/.jest-cache"
   },
   "private": true
 }
