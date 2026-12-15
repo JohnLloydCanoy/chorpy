@@ -32,6 +32,8 @@ jobs:
       - uses: expo/expo-github-action@v8
         with:
           eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ secrets.CHORPY_TOKEN }}
       - run: npm ci
       - run: eas build --platform android --profile ${{ inputs.profile || 'preview' }} --non-interactive --no-wait
+        env:
+          EXPO_TOKEN: ${{ secrets.CHORPY_TOKEN }}
