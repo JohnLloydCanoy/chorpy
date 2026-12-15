@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { Chore, Device, LockStatus } from '../types';
+import { getServerNowMs } from '../utils/serverClock';
 
 function isChoreLockDue(chore: Chore, childId: string, nowMs: number): boolean {
   if (chore.assigned_child_id !== childId) return false;
@@ -92,7 +93,7 @@ export const deviceService = {
 
   // Escalate child device lock_status to 'locked' when an immediate or due scheduled chore exists
   async syncScheduledChoreLock(childId: string, chores: Chore[]): Promise<LockStatus> {
-    const nowMs = Date.now();
+    const nowMs = getServerNowMs();
     const shouldLock = chores.some((chore) => isChoreLockDue(chore, childId, nowMs));
     const device = await deviceService.getDeviceByChildId(childId);
 

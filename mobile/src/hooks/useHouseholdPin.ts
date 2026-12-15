@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { householdService } from '../services/householdService';
 import { Household, UserRole } from '../types';
 import { isParentOrCoParent } from '../utils/roleUtils';
+import { calibrateServerClock } from '../utils/serverClock';
 
 interface HouseholdSnapshotState {
   fetchedForId: string | null;
@@ -60,10 +61,7 @@ export function useHouseholdPin(
   const [actionError, setActionError] = useState<string | null>(null);
 
   const applyHouseholdSnapshot = useCallback((targetId: string | null, next: Household | null) => {
-    const offset =
-      next?.server_now && !Number.isNaN(Date.parse(next.server_now))
-        ? Date.parse(next.server_now) - Date.now()
-        : 0;
+    const offset = next?.server_now ? calibrateServerClock(next.server_now) : 0;
     setSnapshot({ fetchedForId: targetId, household: next, serverOffsetMs: offset, error: null });
     setRemainingSeconds(next ? getRemainingSeconds(next.pin_expires_at, offset) : 0);
     setGuardianRemainingSeconds(

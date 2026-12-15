@@ -16,6 +16,7 @@ import {
 import { flushPendingPanicAlerts } from '../services/panicAlertService';
 import { Chore, LockStatus, UserRole } from '../types';
 import { deriveChildChoreLockInfo, getDefaultChildDeviceName } from '../utils/deviceLockUtils';
+import { getServerClockOffsetMs } from '../utils/serverClock';
 
 export interface UseDeviceLockParams {
   userId: string | null;
@@ -229,7 +230,7 @@ export function useDeviceLock({
   }, [isEligible, refreshLockState]);
 
   const derived = useMemo(
-    () => deriveChildChoreLockInfo(chores, userId, isEligible, nowTickMs),
+    () => deriveChildChoreLockInfo(chores, userId, isEligible, nowTickMs + getServerClockOffsetMs()),
     [chores, isEligible, nowTickMs, userId]
   );
 

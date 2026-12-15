@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, ChoreLockMode, PendingChoreProof, UserRole } from '../../types';
 import { CHORE_STATUS_LABELS, formatEventDateTime } from '../calendar/calendarUtils';
+import { getServerNowMs } from '../../utils/serverClock';
 import { ChoreProofSection } from './ChoreProofSection';
 
 export interface ChoreDetailReadOnlyBodyProps {
@@ -54,7 +55,7 @@ export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBo
   const isApproved = chore.status === 'approved';
   const isLockUrgent =
     !isApproved &&
-    (chore.lock_mode === 'immediate' || lockDate.getTime() <= Date.now());
+    (chore.lock_mode === 'immediate' || lockDate.getTime() <= getServerNowMs());
 
   const badgeStyle =
     chore.status === 'approved'

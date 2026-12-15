@@ -369,3 +369,27 @@ As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone 
 > 1. **[`OfficialDocumentation.md`](./OfficialDocumentation.md):** Section 1 (`lines 43–165`, still reports Nov 22 `45.00%` / 74 files), Section 4.1 (`line 229`, legacy `#0284C7` / `#FF6B4A` palette), and Sections 11–16 (still mark `chore-proofs`, `SYSTEM_ALERT_WINDOW`, `expo-image-picker`, and `expo-screen-time` as unbuilt, and omit `public.screen_time_summaries` and `mobile/modules/chorpy-device-lock/`).
 > 2. **[`.agents/skills/chief-of-staff/FileStructure.md`](./.agents/skills/chief-of-staff/FileStructure.md):** Section 2.2–2.3 (`lines 128–145`, still describes `chores`/`devices` RLS as permissive `using (true)` stubs and states no storage buckets exist) and Section 3.1–3.2 (missing `mobile/modules/chorpy-device-lock/`, `components/calendar/`, `components/home/`, `components/lock/`, `components/navigation/`, `choreProofStorageService.ts`, `guardianOverrideService.ts`, `nativeDeviceLockService.ts`, `screenTimeService.ts`, and `NotificationContext.tsx`).
 > 3. **[`.agents/instructions.md`](./.agents/instructions.md):** Sections 1–4 (`lines 13–147`, still lists `SYSTEM_ALERT_WINDOW` and Storage as pending, describes `ChildLockScreen.tsx` as an unhooked placeholder and `HomeScreen.tsx` as a static CTA card, and lists a `CHILD` tab in `MainNavBar` rather than the root lock gate in `mobile/App.tsx`).
+
+
+---
+
+## 7. Execution Order Note (Updated December 15, 2026)
+
+### Completed Since Previous Audit
+- **Network-Reconnect Auto-Sync (`FR-1.3.2.4`):** `@react-native-community/netinfo` listener wired in `mobile/src/hooks/useDeviceLock.ts`.
+- **Offline SOS GPS Retry Queue (`NFR-2.2`):** `AsyncStorage` queue + `flushPendingPanicAlerts()` in `mobile/src/services/panicAlertService.ts`.
+- **Embedded Chore-Proof Camera Viewfinder (`FR-4.3`):** `ChoreProofCameraModal.tsx` (`expo-camera` `CameraView`) wired into `ChoreProofSection.tsx`.
+- **6-Box Auto-Advancing PIN Input & Auto-Submit (`FR-2.2.1`):** `PinDigitBoxes.tsx` + `pinInputUtils.ts` wired into `JoinCircleScreen.tsx` and `OnboardingScreen.tsx`.
+- **Media Library & Camera Handshake Parity (`FR-3.1`):** `expo-media-library` installed and wired in `useChildPermissionsGate.ts` alongside `expo-camera`.
+- **Merit Screen-Time Banking, Chore Streaks & Security Audit Trail:** `chore_streaks`, `household_audit_logs`, `award_chore_approval_merit()` trigger, `ChoreStreakBanner.tsx`, and `AuditLogCard.tsx` implemented, and SQL migration applied to live Supabase.
+
+### Remaining Code & Documentation Queue (In Order)
+1. **System Clock Tampering Calibration (`NFR-3.3`):** Share server clock offset in `deviceService.ts` and `choreProofStorageService.ts`.
+2. **Realtime Delta Merging (`NFR-1.1`):** Merge `payload.new` / `payload.old` directly in `useChores.ts` and `useHouseholdMembers.ts`.
+3. **Exact Per-App Screen Time Usage:** Replace `thresholdHits * 15` estimation in `nativeScreenTimeBridge.ts` where native OS totals are supported.
+4. **Proof Review Telemetry Badges (`FR-5.3.2`):** Display submission timestamp and capturing device name badges in `ChoreProofSection.tsx`.
+5. **Documentation & Schema File Sync:** Mirror `pg_cron` into `database/schema.sql` and sync `LackingRequirements.md`, `OfficialDocumentation.md`, `README.md`, and `docs/update/v.0.1.0.md`.
+6. *(Optional / Post-Capstone)* AI Vision photo-proof pre-screening and Commercial MDM / iOS `FamilyControls`.
+
+> [!NOTE]
+> **Final Step (Last):** **Physical Android `.apk` Build & E2E Device Walkthrough (`NFR-6.3`)** is intentionally deferred until **all** code and features above are complete.

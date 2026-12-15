@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { supabase } from '../lib/supabase';
 import { householdService } from '../services/householdService';
 import { Profile } from '../types';
+import { mergeMemberRealtimeEvent } from '../utils/realtimeDeltaUtils';
 
 interface MembersState {
   householdId: string | null;
@@ -104,8 +105,18 @@ export function useHouseholdMembers(householdId?: string | null) {
           table: 'profiles',
           filter: `household_id=eq.${householdId}`,
         },
-        () => {
-          void refreshQuietly();
+        (payload) => {
+          const nextRow = payload.new as Partial<Profile> | null;
+          const oldRow = payload.old as Partial<Profile> | null;
+          if (mergeMemberRealtimeEvent([], payload.eventType, nextRow, oldRow) === null) {
+            void refreshQuietly();
+            return;
+          }
+          setMembersState((prev) => {
+            if (prev.householdId !== householdId) return prev;
+            const merged = mergeMemberRealtimeEvent(prev.list, payload.eventType, nextRow, oldRow);
+            return merged ? { ...prev, list: merged, error: null } : prev;
+          });
         }
       )
       .subscribe();

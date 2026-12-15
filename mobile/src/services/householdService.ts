@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { Household, Profile } from '../types';
+import { calibrateServerClock } from '../utils/serverClock';
 
 export interface CreateHouseholdMetadata {
   numChildren?: number;
@@ -45,7 +46,9 @@ export const householdService = {
       throw new Error(error?.message || 'Failed to create family circle.');
     }
 
-    return data as Household;
+    const household = data as Household;
+    calibrateServerClock(household.server_now);
+    return household;
   },
 
   // Member joins an active household using a non-expired 6-digit pairing or guardian PIN
@@ -69,6 +72,7 @@ export const householdService = {
       throw new Error(payload?.error || error?.message || 'Invalid or expired Family PIN.');
     }
 
+    calibrateServerClock(payload.server_now);
     return payload;
   },
 
@@ -76,7 +80,9 @@ export const householdService = {
   async getMyHousehold(): Promise<Household | null> {
     const { data, error } = await supabase.rpc('get_my_household');
     if (error) throw error;
-    return (data as Household | null) ?? null;
+    const household = (data as Household | null) ?? null;
+    calibrateServerClock(household?.server_now);
+    return household;
   },
 
   // Parent regenerates the household pairing PIN with a fresh 30-minute TTL
@@ -85,7 +91,9 @@ export const householdService = {
     if (error || !data) {
       throw new Error(error?.message || 'Failed to regenerate Family PIN.');
     }
-    return data as Household;
+    const household = data as Household;
+    calibrateServerClock(household.server_now);
+    return household;
   },
 
   // Parent/Co-Parent regenerates the guardian invite PIN with a fresh 30-minute TTL
@@ -94,7 +102,9 @@ export const householdService = {
     if (error || !data) {
       throw new Error(error?.message || 'Failed to regenerate Guardian PIN.');
     }
-    return data as Household;
+    const household = data as Household;
+    calibrateServerClock(household.server_now);
+    return household;
   },
 
   // List all members of a household
@@ -122,7 +132,9 @@ export const householdService = {
     if (error || !data) {
       throw new Error(error?.message || 'Failed to update household home location.');
     }
-    return data as Household;
+    const household = data as Household;
+    calibrateServerClock(household.server_now);
+    return household;
   },
 
   // Parent/Co-Parent saves the salted SHA-256 Guardian Override PIN hash to the household
