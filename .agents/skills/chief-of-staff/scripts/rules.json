@@ -91,11 +91,10 @@
     {
       "id": "CC002",
       "category": "CODE_CLEANLINESS",
-      "name": "MAX_FILE_LINE_COUNT",
+      "name": "MINIMAL_FUNCTIONAL_CODE",
       "severity": "warning",
-      "description": "Files exceeding 250 lines of code increase cognitive load, complicate code reviews, and violate the single responsibility principle.",
-      "recommendation": "Decompose large components into subcomponents, extract business logic into custom hooks (src/hooks/), and isolate data queries into services (src/services/).",
-      "maxLines": 250
+      "description": "Write the most minimal amount of code that achieves the exact same functionality—avoid redundant wrappers, dead branches, and unnecessary boilerplate without enforcing an arbitrary line-count cap.",
+      "recommendation": "Keep implementations concise and direct: remove unused code, duplicate logic, and unnecessary indirection while preserving identical behavior."
     },
     {
       "id": "UI001",

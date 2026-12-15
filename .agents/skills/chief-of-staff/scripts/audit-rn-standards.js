@@ -208,18 +208,6 @@ function scanSourceFiles() {
     const isThemeFile = relPath.startsWith('src/theme') || relPath.startsWith('theme');
     const hasThemeImport = /from\s+['"][^'"]*theme[^'"]*['"]/.test(content);
 
-    // Rule: CC002 - MAX_FILE_LINE_COUNT (250 lines)
-    if (lines.length > 250) {
-      addViolation(
-        filePath,
-        lines.length,
-        'CC002',
-        'warning',
-        `File length (${lines.length} lines) exceeds the 250-line modularity threshold.`,
-        'Decompose into smaller subcomponents, custom hooks (src/hooks/), or isolated services (src/services/).'
-      );
-    }
-
     // Rule: TP001 - NO_PAN_RESPONDER (error)
     if (
       /\bimport\s+[^;]*\bPanResponder\b[^;]*from\s+['"]react-native['"]/.test(content) ||
