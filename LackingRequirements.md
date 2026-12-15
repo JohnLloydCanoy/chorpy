@@ -1,9 +1,9 @@
 # CHORPY — System Audit, Lacking Requirements & Engineering Improvement Blueprint
 
-**Audit Date:** November 29, 2026 *(Updated from November 22, 2026 baseline via Chief-of-Staff Two-Subagent Audit)*  
-**Repository Scope:** `mobile/src/` (105 files), `mobile/App.tsx` (106 total scanned client source files), `mobile/modules/chorpy-device-lock/` (Expo native Android Kotlin module, 10 source/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/` (empty)  
-**Audited MVP Completion:** **72.85%** *(+27.85% net gain from 45.00% on November 22, 2026; weighted across FR-1.1 through FR-6.4, Database/RLS, and Native Android CNG)*  
-**Governance Compliance:** Strict TypeScript (`npx tsc --noEmit`: exit `0`, 0 errors), Standards & Lag Audit (`npm run lint:standards` / `audit-rn-standards.js`: exit `0`, 0 errors, 0 warnings across 106 scanned files, `MANAGED (Pure CNG compliant)`), Expo ESLint (`npx expo lint`: exit `0`, 0 errors).
+**Audit Date:** November 29, 2026 *(Updated from November 22, 2026 baseline; Section 7 updated December 15, 2026)*  
+**Repository Scope:** `mobile/src/` (142 files), `mobile/App.tsx` (143 total scanned client source files), `mobile/modules/chorpy-device-lock/` (Expo native Android Kotlin module, 10 source/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/` (Express/TypeScript worker & webhook service)  
+**Audited MVP Completion:** **72.85%** *(Nov 29 baseline; see Section 7 for Dec 15, 2026 completions)*  
+**Governance Compliance:** Strict TypeScript (`npx tsc --noEmit`: exit `0`, 0 errors), Standards & Lag Audit (`npm run lint:standards` / `audit-rn-standards.js`: exit `0`, 0 errors, 0 warnings across 143 scanned files, `MANAGED (Pure CNG compliant)`), Expo ESLint (`npx expo lint`: exit `0`, 0 errors, 0 warnings), Jest (`npm test`: 10/10 suites, 37/37 tests passed).
 
 ---
 
@@ -377,19 +377,19 @@ As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone 
 
 ### Completed Since Previous Audit
 - **Network-Reconnect Auto-Sync (`FR-1.3.2.4`):** `@react-native-community/netinfo` listener wired in `mobile/src/hooks/useDeviceLock.ts`.
-- **Offline SOS GPS Retry Queue (`NFR-2.2`):** `AsyncStorage` queue + `flushPendingPanicAlerts()` in `mobile/src/services/panicAlertService.ts`.
+- **Offline SOS GPS Retry Queue (`NFR-2.2`):** `AsyncStorage` queue + `flushPendingPanicAlerts()` in `mobile/src/services/panicAlertService.ts` (unit tested in `panicAlertService.test.ts`).
 - **Embedded Chore-Proof Camera Viewfinder (`FR-4.3`):** `ChoreProofCameraModal.tsx` (`expo-camera` `CameraView`) wired into `ChoreProofSection.tsx`.
-- **6-Box Auto-Advancing PIN Input & Auto-Submit (`FR-2.2.1`):** `PinDigitBoxes.tsx` + `pinInputUtils.ts` wired into `JoinCircleScreen.tsx` and `OnboardingScreen.tsx`.
+- **6-Box Auto-Advancing PIN Input & Auto-Submit (`FR-2.2.1`):** `PinDigitBoxes.tsx` + `pinInputUtils.ts` wired into `JoinCircleScreen.tsx` and `OnboardingScreen.tsx` (unit tested in `pinInputUtils.test.ts`; unused `OnboardingJoinPin.tsx` removed).
 - **Media Library & Camera Handshake Parity (`FR-3.1`):** `expo-media-library` installed and wired in `useChildPermissionsGate.ts` alongside `expo-camera`.
-- **Merit Screen-Time Banking, Chore Streaks & Security Audit Trail:** `chore_streaks`, `household_audit_logs`, `award_chore_approval_merit()` trigger, `ChoreStreakBanner.tsx`, and `AuditLogCard.tsx` implemented, and SQL migration applied to live Supabase.
+- **Merit Screen-Time Banking, Chore Streaks & Security Audit Trail:** `chore_streaks`, `household_audit_logs`, `award_chore_approval_merit()` trigger, `ChoreStreakBanner.tsx`, and `AuditLogCard.tsx` implemented (unit tested in `meritUtils.test.ts`), and SQL migration applied to live Supabase.
+- **System Clock Tampering Calibration (`NFR-3.3`):** Shared `serverClock.ts` (`calibrateServerClock`, `getServerNowMs`, `getServerClockOffsetMs`) wired into `householdService.ts`, `useHouseholdPin.ts`, `deviceService.ts`, `choreProofStorageService.ts`, `useDeviceLock.ts`, and `ChoreDetailReadOnlyBody.tsx` (unit tested in `serverClock.test.ts`).
+- **Realtime Delta Merging (`NFR-1.1`):** Direct `INSERT`/`UPDATE`/`DELETE` payload merging via `realtimeDeltaUtils.ts` wired into `useChores.ts` and `useHouseholdMembers.ts` (unit tested in `realtimeDeltaUtils.test.ts`).
 
 ### Remaining Code & Documentation Queue (In Order)
-1. **System Clock Tampering Calibration (`NFR-3.3`):** Share server clock offset in `deviceService.ts` and `choreProofStorageService.ts`.
-2. **Realtime Delta Merging (`NFR-1.1`):** Merge `payload.new` / `payload.old` directly in `useChores.ts` and `useHouseholdMembers.ts`.
-3. **Exact Per-App Screen Time Usage:** Replace `thresholdHits * 15` estimation in `nativeScreenTimeBridge.ts` where native OS totals are supported.
-4. **Proof Review Telemetry Badges (`FR-5.3.2`):** Display submission timestamp and capturing device name badges in `ChoreProofSection.tsx`.
-5. **Documentation & Schema File Sync:** Mirror `pg_cron` into `database/schema.sql` and sync `LackingRequirements.md`, `OfficialDocumentation.md`, `README.md`, and `docs/update/v.0.1.0.md`.
-6. *(Optional / Post-Capstone)* AI Vision photo-proof pre-screening and Commercial MDM / iOS `FamilyControls`.
+1. **Exact Per-App Screen Time Usage:** Replace `thresholdHits * 15` estimation in `nativeScreenTimeBridge.ts` where native OS totals are supported.
+2. **Proof Review Telemetry Badges (`FR-5.3.2`):** Display submission timestamp and capturing device name badges in `ChoreProofSection.tsx`.
+3. **Documentation & Schema File Sync:** Mirror `pg_cron` into `database/schema.sql` and sync `LackingRequirements.md`, `OfficialDocumentation.md`, `README.md`, and `docs/update/v.0.1.0.md`.
+4. *(Optional / Post-Capstone)* AI Vision photo-proof pre-screening and Commercial MDM / iOS `FamilyControls`.
 
 > [!NOTE]
 > **Final Step (Last):** **Physical Android `.apk` Build & E2E Device Walkthrough (`NFR-6.3`)** is intentionally deferred until **all** code and features above are complete.

@@ -1,9 +1,11 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useCameraPermissions } from 'expo-camera';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, PendingChoreProof, UserRole } from '../../types';
 import { getChoreProofRemainingLabel } from '../../services/choreProofStorageService';
+import { deviceService } from '../../services/deviceService';
+import { formatAuditTimestamp } from '../../utils/meritUtils';
 import { isGuardianRole } from '../../utils/roleUtils';
 import { ChoreProofCameraModal } from './ChoreProofCameraModal';
 import { ChoreProofPreview } from './ChoreProofPreview';
@@ -38,12 +40,31 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   const [cameraDeniedPermanently, setCameraDeniedPermanently] = useState(false);
   const [showRejectComposer, setShowRejectComposer] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [deviceName, setDeviceName] = useState<string | null>(null);
 
   const isGuardian = isGuardianRole(role);
   const shouldLoadSigned = Boolean(
     chore.proof_image_url && (isGuardian || chore.status === 'awaiting_approval')
   );
   const ttlLabel = getChoreProofRemainingLabel(chore.proof_expires_at);
+
+  useEffect(() => {
+    if (!isGuardian || !chore.proof_image_url || !chore.assigned_child_id) {
+      return;
+    }
+    let active = true;
+    void deviceService
+      .getDeviceByChildId(chore.assigned_child_id)
+      .then((device) => {
+        if (active) {
+          setDeviceName(device?.device_name?.trim() || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [chore.assigned_child_id, chore.proof_image_url, isGuardian]);
 
   const handleCapturePhoto = useCallback(async () => {
     if (!onCapturePhoto || submitting) return;
@@ -176,6 +197,22 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
             proofExpiresAt={chore.proof_expires_at}
             ttlLabel={ttlLabel}
           />
+          {chore.proof_uploaded_at || deviceName ? (
+            <View style={styles.telemetryRow}>
+              {chore.proof_uploaded_at ? (
+                <View style={styles.telemetryPill}>
+                  <Text style={styles.telemetryText}>
+                    {`Submitted ${formatAuditTimestamp(chore.proof_uploaded_at)}`}
+                  </Text>
+                </View>
+              ) : null}
+              {deviceName ? (
+                <View style={styles.telemetryPill}>
+                  <Text style={styles.telemetryText}>{`Device: ${deviceName}`}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {chore.is_within_geofence != null ? (
             <View
               style={[
@@ -328,6 +365,9 @@ const styles = StyleSheet.create({
   geofenceText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryBold },
   geofenceOkText: { color: colors.success },
   geofenceOutsideText: { color: colors.text },
+  telemetryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  telemetryPill: { backgroundColor: colors.primarySoft, borderRadius: borderRadius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  telemetryText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.primary },
   errorText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.danger },
   disabledButton: { opacity: 0.5 },
 });

@@ -7,6 +7,7 @@ import {
   ScreenTimeTrackingResult,
 } from '../types/screenTime';
 import {
+  buildScreenTimeSegmentsFromUsage,
   clampScreenTimeMinutes,
   getLocalIsoDate,
   normalizeScreenTimeSegments,
@@ -15,7 +16,7 @@ import {
   buildPermissionOptions,
   getOptionalScreenTimeModule,
   mapPermissionResponse,
-  readNativeMonitorMinutes,
+  readNativeUsageSnapshot,
 } from './nativeScreenTimeBridge';
 import {
   clampDailyLimitMinutes,
@@ -123,21 +124,18 @@ export const screenTimeService = {
       current.chorpyMinutes + clampScreenTimeMinutes(sessionDeltaMinutes)
     );
     let nextMonitored = current.monitoredMinutes;
+    let usageApps: { packageName?: string; label: string; minutes: number }[] = [];
     if (mod && status.permissionState === 'granted') {
-      nextMonitored = Math.max(nextMonitored, await readNativeMonitorMinutes(mod, summaryDate));
+      const snapshot = await readNativeUsageSnapshot(mod, summaryDate);
+      usageApps = snapshot.apps;
+      nextMonitored =
+        snapshot.source === 'android-usage-stats'
+          ? snapshot.totalMinutes
+          : Math.max(nextMonitored, snapshot.totalMinutes);
     }
 
     const totalMinutes = clampScreenTimeMinutes(nextChorpy + nextMonitored);
-    const rawSegments =
-      totalMinutes > 0
-        ? [
-            { id: 'chorpy-wellbeing', label: 'Chorpy & Wellbeing', minutes: nextChorpy },
-            ...(nextMonitored > 0
-              ? [{ id: 'monitored-apps', label: 'Monitored Apps', minutes: nextMonitored }]
-              : []),
-          ]
-        : [];
-    const segments = normalizeScreenTimeSegments(rawSegments, totalMinutes);
+    const segments = buildScreenTimeSegmentsFromUsage(nextChorpy, nextMonitored, usageApps);
     const nowIso = new Date().toISOString();
 
     let dailyLimitMinutes = current.dailyLimitMinutes;
