@@ -164,6 +164,9 @@ export default function HomeScreen({ role }: HomeScreenProps) {
               isPartial={screenTime.isPartial}
               onRequestPermission={screenTime.requestPermission}
               onRetry={screenTime.refreshScreenTime}
+              onUpdateDailyLimit={effectiveRole === 'parent' ? screenTime.updateChildDailyLimit : undefined}
+              limitSaving={screenTime.limitSaving}
+              limitError={screenTime.limitError}
             />
           ) : (
             <ChoreCalendarView

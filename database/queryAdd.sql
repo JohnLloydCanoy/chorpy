@@ -1191,3 +1191,25 @@ begin
   );
 end;
 $$;
+
+
+-- ================================================================
+-- 9. Allow Household Parent to Insert Child Screen Time Limit
+-- ================================================================
+
+drop policy if exists "Allow household parent to insert child screen time limit" on public.screen_time_summaries;
+create policy "Allow household parent to insert child screen time limit"
+  on public.screen_time_summaries for insert
+  to authenticated
+  with check (
+    public.get_my_role() = 'parent'
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = user_id
+        and p.household_id = public.get_my_household_id()
+        and p.role = 'child'
+    )
+  );

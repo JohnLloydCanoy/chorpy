@@ -202,7 +202,7 @@ export function OnboardingStep1Form({ initialValues, onContinue, onNavigateToLog
 
       <View style={styles.footerRow}>
         <Text style={styles.footerText}>Already have an account? </Text>
-        <TouchableOpacity onPress={onNavigateToLogin} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <TouchableOpacity style={styles.linkTouch} onPress={onNavigateToLogin}>
           <Text style={styles.loginLink}>Log In Here</Text>
         </TouchableOpacity>
       </View>
@@ -227,7 +227,8 @@ const styles = StyleSheet.create({
   checkboxActive: { backgroundColor: colors.primary, borderColor: colors.primaryDark },
   checkmark: { color: colors.textLight, fontSize: 12, fontWeight: '700' },
   termsText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.text, flex: 1 },
-  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.lg, minHeight: 32 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.lg, minHeight: 48 },
+  linkTouch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xs },
   footerText: { color: colors.textSecondary, fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary },
   loginLink: { color: colors.primary, fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold },
 });

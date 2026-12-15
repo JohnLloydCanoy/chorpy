@@ -148,11 +148,11 @@ const styles = StyleSheet.create({
   stepperLabel: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.text },
   stepperHint: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, marginTop: 2 },
   stepperControls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  stepperBtn: { width: 36, height: 36, borderRadius: borderRadius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  stepperBtn: { width: 48, height: 48, borderRadius: borderRadius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   stepperBtnDisabled: { opacity: 0.35 },
   stepperBtnText: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary, lineHeight: 22 },
   stepperValue: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondaryBold, color: colors.text, minWidth: 24, textAlign: 'center' },
   submitBtn: { marginBottom: spacing.sm },
-  backBtn: { paddingVertical: spacing.sm, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  backBtn: { paddingVertical: spacing.sm, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   backBtnText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.textSecondary },
 });

@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuthContext } from '../context/AuthContext';
+import { householdService } from '../services/householdService';
 import { useChores } from './useChores';
 import { useHouseholdMembers } from './useHouseholdMembers';
 import { UserRole } from '../types';
@@ -11,6 +12,23 @@ export function useHouseholdChoreData(role?: UserRole) {
   const userId = user?.id;
   const fullName = profile?.full_name;
   const userEmail = user?.email;
+  const [householdName, setHouseholdName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!householdId) return;
+    let active = true;
+    householdService
+      .getMyHousehold()
+      .then((household) => {
+        if (active) {
+          setHouseholdName(household?.name?.trim() || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [householdId]);
 
   const displayName = useMemo(() => {
     const trimmedName = fullName?.trim();
@@ -54,6 +72,7 @@ export function useHouseholdChoreData(role?: UserRole) {
   return {
     effectiveRole,
     householdId,
+    householdName: householdId ? householdName : null,
     hasHousehold: Boolean(householdId),
     userId,
     displayName,

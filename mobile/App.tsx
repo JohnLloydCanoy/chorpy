@@ -12,6 +12,7 @@ import { useAdaptiveStatusBar } from './src/hooks/useAdaptiveStatusBar';
 import { useAppSplash } from './src/hooks/useAppSplash';
 import { useChildLockCoordinator } from './src/hooks/useChildLockCoordinator';
 import { SafeAreaScreen } from './src/components/common/SafeAreaScreen';
+import { ErrorBoundary } from './src/components/common/ErrorBoundary';
 import { AuthenticatedHeader } from './src/components/navigation/AuthenticatedHeader';
 import { MainNavBar, ScreenName } from './src/components/navigation/MainNavBar';
 import AppLoaderScreen from './src/screens/AppLoaderScreen';
@@ -127,18 +128,19 @@ function AppContent() {
               </View>
             </View>
           ) : null}
-          <AuthScreen onDemoLogin={(role) => setDemoRole(role || 'parent')} />
-          {/* TODO(remove-after-testing): Temporary Demo Splash trigger */}
-          <View style={styles.demoBar}>
-            <TouchableOpacity
-              style={styles.demoSplashButton}
-              onPress={triggerDemoSplash}
-              accessibilityRole="button"
-              accessibilityLabel="Preview flying Chorpy splash screen"
-            >
-              <Text style={styles.demoSplashText}>Demo Splash</Text>
-            </TouchableOpacity>
-          </View>
+          <AuthScreen onDemoLogin={__DEV__ ? (role) => setDemoRole(role || 'parent') : undefined} />
+          {__DEV__ ? (
+            <View style={styles.demoBar}>
+              <TouchableOpacity
+                style={styles.demoSplashButton}
+                onPress={triggerDemoSplash}
+                accessibilityRole="button"
+                accessibilityLabel="Preview flying Chorpy splash screen"
+              >
+                <Text style={styles.demoSplashText}>Demo Splash</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </SafeAreaScreen>
       </>
     );
@@ -162,7 +164,7 @@ function AppContent() {
           >
             <AuthenticatedHeader
               subtitle={headerSubtitle}
-              onTriggerDemoSplash={triggerDemoSplash}
+              onTriggerDemoSplash={__DEV__ ? triggerDemoSplash : undefined}
               onSignOut={handleSignOut}
             />
 
@@ -205,7 +207,9 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <View style={styles.rootContainer} onLayout={onLayoutRootView}>
         <AuthProvider>
-          <AppContent />
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
         </AuthProvider>
       </View>
     </SafeAreaProvider>

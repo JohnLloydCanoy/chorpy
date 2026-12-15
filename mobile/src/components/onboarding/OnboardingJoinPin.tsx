@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: 48,
   },
   backBtnText: {
     fontSize: typography.fontSizes.sm,

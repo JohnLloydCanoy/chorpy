@@ -38,6 +38,9 @@ export interface ScreenTimePieChartProps {
   isPartial: boolean;
   onRequestPermission: () => void;
   onRetry: () => void;
+  onUpdateDailyLimit?: (childId: string, minutes: number) => Promise<void>;
+  limitSaving?: boolean;
+  limitError?: string | null;
 }
 
 const CHART_SIZE = 200;
@@ -45,12 +48,16 @@ const RING_STROKE = 24;
 const RING_RADIUS = (CHART_SIZE - RING_STROKE) / 2 - 4;
 const RING_CENTER = CHART_SIZE / 2;
 const EMPTY_SEGMENTS: ScreenTimeSegment[] = [];
+const LIMIT_PRESETS = [30, 60, 120, 180] as const;
+const LIMIT_STEP_MINUTES = 15;
+const MIN_LIMIT_MINUTES = 15;
+const MAX_LIMIT_MINUTES = 1440;
 
 export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
   role, userId, childMembers, memberNameMap, selectedTargetUserId,
   onSelectTargetUserId, summary, permissionState, canAskAgain,
   nativeModuleAvailable, nativeReportSupported, loading, error, isPartial,
-  onRequestPermission, onRetry,
+  onRequestPermission, onRetry, onUpdateDailyLimit, limitSaving = false, limitError = null,
 }: ScreenTimePieChartProps) {
   const ownId = userId ?? 'demo';
   const isOwnDevice = selectedTargetUserId === ownId;
@@ -106,6 +113,19 @@ export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
 
   const showNativeReport =
     isOwnDevice && nativeModuleAvailable && nativeReportSupported && permissionState === 'granted';
+
+  const showLimitEditor = role === 'parent' && !isOwnDevice && Boolean(onUpdateDailyLimit);
+
+  const handleStepLimit = useCallback(
+    (delta: number) => {
+      if (!onUpdateDailyLimit || limitSaving) return;
+      const next = Math.max(MIN_LIMIT_MINUTES, Math.min(MAX_LIMIT_MINUTES, dailyLimitMinutes + delta));
+      if (next !== dailyLimitMinutes) {
+        void onUpdateDailyLimit(selectedTargetUserId, next);
+      }
+    },
+    [dailyLimitMinutes, limitSaving, onUpdateDailyLimit, selectedTargetUserId]
+  );
 
   const listHeader = useMemo(() => {
     if (loading && !summary) return <ScreenTimeLoadingCard />;
@@ -188,6 +208,53 @@ export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
               </Text>
             </TouchableOpacity>
           ) : null}
+
+          {showLimitEditor ? (
+            <View style={styles.limitEditor}>
+              <Text style={styles.limitEditorTitle}>Daily Screen Time Limit</Text>
+              <View style={styles.limitStepperRow}>
+                <TouchableOpacity
+                  style={[styles.limitStepBtn, (limitSaving || dailyLimitMinutes <= MIN_LIMIT_MINUTES) && styles.limitBtnDisabled]}
+                  onPress={() => handleStepLimit(-LIMIT_STEP_MINUTES)}
+                  disabled={limitSaving || dailyLimitMinutes <= MIN_LIMIT_MINUTES}
+                  accessibilityRole="button"
+                  accessibilityLabel="Decrease daily screen time limit by 15 minutes"
+                >
+                  <Text style={styles.limitStepText}>-15m</Text>
+                </TouchableOpacity>
+                <Text style={styles.limitValueText}>{formatMinutesLabel(dailyLimitMinutes)}</Text>
+                <TouchableOpacity
+                  style={[styles.limitStepBtn, (limitSaving || dailyLimitMinutes >= MAX_LIMIT_MINUTES) && styles.limitBtnDisabled]}
+                  onPress={() => handleStepLimit(LIMIT_STEP_MINUTES)}
+                  disabled={limitSaving || dailyLimitMinutes >= MAX_LIMIT_MINUTES}
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase daily screen time limit by 15 minutes"
+                >
+                  <Text style={styles.limitStepText}>+15m</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.presetRow}>
+                {LIMIT_PRESETS.map((preset) => {
+                  const isActive = preset === dailyLimitMinutes;
+                  return (
+                    <TouchableOpacity
+                      key={preset}
+                      style={[styles.presetChip, isActive && styles.presetChipActive]}
+                      onPress={() => onUpdateDailyLimit?.(selectedTargetUserId, preset)}
+                      disabled={limitSaving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Set daily limit to ${formatMinutesLabel(preset)}`}
+                    >
+                      <Text style={[styles.presetChipText, isActive && styles.presetChipTextActive]}>
+                        {formatMinutesLabel(preset)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {limitError ? <Text style={styles.limitErrorText}>{limitError}</Text> : null}
+            </View>
+          ) : null}
         </View>
 
         {showNativeReport ? <NativeScreenTimeReportCard /> : null}
@@ -196,9 +263,11 @@ export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
       </View>
     );
   }, [
-    canAskAgain, dailyLimitMinutes, error, isPartial, loading, memberKeyExtractor,
-    memberOptions, nativeModuleAvailable, onRequestPermission, onRetry,
-    renderMemberPill, showNativeReport, showPermissionCta, slices, summary, totalMinutes,
+    canAskAgain, dailyLimitMinutes, error, handleStepLimit, isPartial, limitError,
+    limitSaving, loading, memberKeyExtractor, memberOptions, nativeModuleAvailable,
+    onRequestPermission, onRetry, onUpdateDailyLimit, renderMemberPill,
+    selectedTargetUserId, showLimitEditor, showNativeReport, showPermissionCta,
+    slices, summary, totalMinutes,
   ]);
 
   const emptyComponent = useMemo(() => {
@@ -234,5 +303,18 @@ const styles = StyleSheet.create({
   limitSubtitle: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary },
   primaryCta: { minHeight: 48, backgroundColor: colors.primary, borderRadius: borderRadius.md, paddingHorizontal: spacing.lg, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
   primaryCtaText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.textLight },
+  limitEditor: { width: '100%', marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, gap: spacing.sm },
+  limitEditorTitle: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryBold, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, textAlign: 'center' },
+  limitStepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  limitStepBtn: { minHeight: 48, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  limitBtnDisabled: { opacity: 0.45 },
+  limitStepText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
+  limitValueText: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.mainBold, color: colors.primary },
+  presetRow: { flexDirection: 'row', gap: spacing.xs, justifyContent: 'space-between' },
+  presetChip: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
+  presetChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  presetChipText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.textSecondary },
+  presetChipTextActive: { color: colors.primary },
+  limitErrorText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.danger, textAlign: 'center' },
   breakdownHeading: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.primary, marginBottom: spacing.xs },
 });

@@ -11,6 +11,7 @@ import {
   OnboardingCreateHousehold,
 } from '../components/onboarding';
 import { colors, spacing, typography } from '../theme';
+import { ChorpyCrest } from '../components/common/ChorpyCrest';
 
 const whiteBgAsset = require('../../assets/White-Background-Assets.png');
 
@@ -52,7 +53,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
       setHouseholdName(`${lastName} Family Circle`);
     }
     setError(null);
-    setStep(2);
+    setStep(values.role === 'child' ? 'join' : 2);
   }
 
   async function registerAndLink(action: (userId: string) => Promise<unknown>, fallbackMsg: string) {
@@ -140,7 +141,9 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
     <View style={styles.screenWrapper}>
       <Image source={whiteBgAsset} style={styles.screenBgImage} resizeMode="cover" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.mascot}>🐦</Text>
+        <View style={styles.mascotWrap}>
+          <ChorpyCrest size={56} />
+        </View>
         <Text style={styles.title}>Join Chorpy</Text>
         <Text style={styles.subtitle}>Digital wellbeing for modern families</Text>
 
@@ -164,7 +167,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
             pin={pin}
             onPinChange={(val) => { setPin(val); if (error) setError(null); }}
             onSubmit={handleJoinSubmit}
-            onBack={() => { setError(null); setStep(2); }}
+            onBack={() => { setError(null); setStep(step1Data.role === 'child' ? 1 : 2); }}
             loading={loading}
             error={error}
             lockedOutSeconds={pinLockoutSec}
@@ -179,7 +182,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
             onNumChildrenChange={setNumChildren}
             onNumCoParentsChange={setNumCoParents}
             onSubmit={handleCreateSubmit}
-            onBack={() => { setError(null); setStep(2); }}
+            onBack={() => { setError(null); setStep(step1Data.role === 'child' ? 1 : 2); }}
             loading={loading}
             error={error}
           />
@@ -193,7 +196,7 @@ const styles = StyleSheet.create({
   screenWrapper: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
   screenBgImage: { position: 'absolute', top: '-8%', bottom: '-8%', left: '-6%', right: '-6%', width: '112%', height: '116%' },
   container: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
-  mascot: { fontSize: 44, textAlign: 'center', marginBottom: spacing.xs },
+  mascotWrap: { alignItems: 'center', marginBottom: spacing.xs },
   title: { fontSize: typography.fontSizes.xl, fontFamily: typography.fontFamily.mainBold, color: colors.primary, textAlign: 'center', marginBottom: spacing.xs },
   subtitle: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.md },
 });

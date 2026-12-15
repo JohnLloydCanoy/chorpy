@@ -22,6 +22,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
   const {
     effectiveRole,
     householdId,
+    householdName,
     hasHousehold,
     userId,
     displayName,
@@ -132,7 +133,9 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         <View style={styles.header}>
           <View style={styles.headerTextBlock}>
             <Text style={styles.greeting} numberOfLines={1}>Hello, {displayName}!</Text>
-            <Text style={styles.subgreeting} numberOfLines={1}>Canoy Family Circle</Text>
+            <Text style={styles.subgreeting} numberOfLines={1}>
+              {householdName || 'My Family Circle'}
+            </Text>
           </View>
 
           <HomeHeaderActions
