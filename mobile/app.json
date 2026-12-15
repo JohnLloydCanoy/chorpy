@@ -60,7 +60,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Chorpy to scan family invite QR codes."
+          "cameraPermission": "Allow Chorpy to capture chore proof photos and scan family invite QR codes."
         }
       ],
       "expo-notifications"
