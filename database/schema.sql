@@ -1576,6 +1576,32 @@ $$;
 
 revoke all on function public.cleanup_expired_chore_proofs() from public;
 
+do $$
+declare
+  v_job_id bigint;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    select jobid into v_job_id
+      from cron.job
+      where jobname = 'chorpy-expire-chore-proofs-3h'
+      limit 1;
+
+    if v_job_id is not null then
+      perform cron.unschedule(v_job_id);
+    end if;
+
+    perform cron.schedule(
+      'chorpy-expire-chore-proofs-3h',
+      '*/15 * * * *',
+      $cron$select public.cleanup_expired_chore_proofs();$cron$
+    );
+  end if;
+exception
+  when others then
+    raise notice 'Skipping pg_cron schedule setup (%). Enable pg_cron extension to run automated 15-minute cleanup.', sqlerrm;
+end;
+$$;
+
 
 -- ================================================================
 -- 10. Merit Screen-Time Banking, Chore Streaks & Security Audit Trail

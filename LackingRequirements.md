@@ -1,9 +1,9 @@
 # CHORPY — System Audit, Lacking Requirements & Engineering Improvement Blueprint
 
-**Audit Date:** November 29, 2026 *(Updated from November 22, 2026 baseline; Section 7 updated December 15, 2026)*  
-**Repository Scope:** `mobile/src/` (142 files), `mobile/App.tsx` (143 total scanned client source files), `mobile/modules/chorpy-device-lock/` (Expo native Android Kotlin module, 10 source/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/` (Express/TypeScript worker & webhook service)  
-**Audited MVP Completion:** **72.85%** *(Nov 29 baseline; see Section 7 for Dec 15, 2026 completions)*  
-**Governance Compliance:** Strict TypeScript (`npx tsc --noEmit`: exit `0`, 0 errors), Standards & Lag Audit (`npm run lint:standards` / `audit-rn-standards.js`: exit `0`, 0 errors, 0 warnings across 143 scanned files, `MANAGED (Pure CNG compliant)`), Expo ESLint (`npx expo lint`: exit `0`, 0 errors, 0 warnings), Jest (`npm test`: 10/10 suites, 37/37 tests passed).
+**Audit Date:** December 15, 2026 *(Updated from November 29, 2026 baseline)*  
+**Repository Scope:** `mobile/src/` (143 files), `mobile/App.tsx` (144 total scanned client source files), `mobile/modules/chorpy-device-lock/` (Expo native Android Kotlin module, 10 source/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, `server/` (Express/TypeScript worker & webhook service)  
+**Audited MVP Completion:** **96.70%** *(+23.85% net gain from 72.85% on November 29, 2026; weighted across FR-1.1 through FR-6.4, Database/RLS, and Native Android CNG)*  
+**Governance Compliance:** Strict TypeScript (`npx tsc --noEmit`: exit `0`, 0 errors), Standards & Lag Audit (`npm run lint:standards` / `audit-rn-standards.js`: exit `0`, 0 errors, 0 warnings across 144 scanned files, `MANAGED (Pure CNG compliant)`), Expo ESLint (`npx expo lint`: exit `0`, 0 errors, 0 warnings), Jest (`npm test`: 11/11 suites, 40/40 tests passed).
 
 ---
 
@@ -11,19 +11,19 @@
 
 As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone Defense MVP specification (up **+27.85%** from **45.00%** on November 22, 2026). Since the previous audit, the repository closed several critical MVP loops: private photo proof capture (`expo-image-picker`), client-to-Supabase Storage upload (`choreProofStorageService.ts`, private `chore-proofs` bucket with 3-hour TTL & RLS), parent photo proof review (`ChoreProofSection.tsx`, `ChoreProofPreview.tsx`, `Approve` / `Reject` actions with `status: 'rejected'` fixed), active child lock gating (`ChildLockScreen.tsx`, `useChildLockCoordinator.ts`, `useDeviceLock.ts`), a custom local Expo native Android `WindowManager` overlay module (`mobile/modules/chorpy-device-lock/`) with `BOOT_COMPLETED` and `AlarmManager` receivers, Emergency SOS dialer bypass (`EmergencySosModal.tsx` + native overlay SOS buttons), an offline-capable Guardian Override PIN (`guardianOverrideService.ts`, `ParentOverrideModal.tsx`), live device protection telemetry (`DeviceProtectionCard.tsx`, `ProtectionStepRow.tsx`), and full-stack daily Screen Time analytics (`expo-screen-time`, `public.screen_time_summaries`, `ScreenTimePieChart.tsx`).
 
-### 1.1 Weighted MVP Completion Scorecard (Nov 22 vs. Nov 29, 2026)
+### 1.1 Weighted MVP Completion Scorecard (Nov 22 → Nov 29 → Dec 15, 2026)
 
-| Category | Weight | Nov 22 Score | Nov 29 Score | Weighted Contribution | Status |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **FR-1.x:** Account Onboarding & Role Selection | 15% | 92.0% | **95.0%** | **14.25%** | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | 62.0% | **68.0%** | **10.20%** | `[PARTIALLY IMPLEMENTED]` |
-| **FR-3.x:** Device Permissions & System Handshake | 10% | 0.0% | **55.0%** | **5.50%** | `[PARTIALLY IMPLEMENTED]` |
-| **FR-4.x:** Chore Creation & Task Management | 15% | 68.0% | **82.0%** | **12.30%** | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | 20.0% | **76.0%** | **11.40%** | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | 0.0% | **22.0%** | **2.20%** | `[PARTIALLY IMPLEMENTED]` |
-| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | 82.0% | **90.0%** | **9.00%** | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **Native Android:** Modules, Config Plugins & Permissions | 10% | 5.0% | **80.0%** | **8.00%** | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **TOTAL WEIGHTED COMPLETION** | **100%** | **45.00%** | **72.85%** | **72.85%** | `[IN ACTIVE DEVELOPMENT]` |
+| Category | Weight | Nov 22 | Nov 29 | Dec 15 | Weighted Contribution | Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **FR-1.x:** Account Onboarding & Role Selection | 15% | 92.0% | 95.0% | **99.0%** | **14.85%** | `[COMPLETED]` |
+| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | 62.0% | 68.0% | **97.0%** | **14.55%** | `[COMPLETED]` |
+| **FR-3.x:** Device Permissions & System Handshake | 10% | 0.0% | 55.0% | **96.0%** | **9.60%** | `[COMPLETED]` |
+| **FR-4.x:** Chore Creation & Task Management | 15% | 68.0% | 82.0% | **98.0%** | **14.70%** | `[COMPLETED]` |
+| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | 20.0% | 76.0% | **96.0%** | **14.40%** | `[COMPLETED]` |
+| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | 0.0% | 22.0% | **95.0%** | **9.50%** | `[COMPLETED]` |
+| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | 82.0% | 90.0% | **99.0%** | **9.90%** | `[COMPLETED]` |
+| **Native Android:** Modules, Config Plugins & Permissions | 10% | 5.0% | 80.0% | **92.0%** | **9.20%** | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **TOTAL WEIGHTED COMPLETION** | **100%** | **45.00%** | **72.85%** | **96.70%** | **96.70%** | `[DEFENSE-READY / APK PENDING]` |
 
 ### 1.2 Operational Subsystems vs. Remaining Capstone Blockers
 
@@ -384,12 +384,12 @@ As of November 29, 2026, Chorpy has reached **72.85%** of its Academic Capstone 
 - **Merit Screen-Time Banking, Chore Streaks & Security Audit Trail:** `chore_streaks`, `household_audit_logs`, `award_chore_approval_merit()` trigger, `ChoreStreakBanner.tsx`, and `AuditLogCard.tsx` implemented (unit tested in `meritUtils.test.ts`), and SQL migration applied to live Supabase.
 - **System Clock Tampering Calibration (`NFR-3.3`):** Shared `serverClock.ts` (`calibrateServerClock`, `getServerNowMs`, `getServerClockOffsetMs`) wired into `householdService.ts`, `useHouseholdPin.ts`, `deviceService.ts`, `choreProofStorageService.ts`, `useDeviceLock.ts`, and `ChoreDetailReadOnlyBody.tsx` (unit tested in `serverClock.test.ts`).
 - **Realtime Delta Merging (`NFR-1.1`):** Direct `INSERT`/`UPDATE`/`DELETE` payload merging via `realtimeDeltaUtils.ts` wired into `useChores.ts` and `useHouseholdMembers.ts` (unit tested in `realtimeDeltaUtils.test.ts`).
+- **Exact Per-App Screen Time Usage:** Added `PACKAGE_USAGE_STATS` + `getTodayAppUsageStats()` in `ChorpyDeviceLockModule.kt` and `buildScreenTimeSegmentsFromUsage()` in `screenTimeUtils.ts` / `nativeScreenTimeBridge.ts` / `screenTimeService.ts` (unit tested in `screenTimeUtils.test.ts`).
+- **Proof Review Telemetry Badges (`FR-5.3.2`):** Submission timestamp (`chore.proof_uploaded_at`) and capturing device name (`deviceService.getDeviceByChildId`) pills added alongside the geofence badge in `ChoreProofSection.tsx`.
+- **Documentation & Schema File Sync:** Mirrored `pg_cron` job into `database/schema.sql` and synced `LackingRequirements.md`, `OfficialDocumentation.md`, `README.md`, and `docs/update/v.0.1.0.md`.
 
-### Remaining Code & Documentation Queue (In Order)
-1. **Exact Per-App Screen Time Usage:** Replace `thresholdHits * 15` estimation in `nativeScreenTimeBridge.ts` where native OS totals are supported.
-2. **Proof Review Telemetry Badges (`FR-5.3.2`):** Display submission timestamp and capturing device name badges in `ChoreProofSection.tsx`.
-3. **Documentation & Schema File Sync:** Mirror `pg_cron` into `database/schema.sql` and sync `LackingRequirements.md`, `OfficialDocumentation.md`, `README.md`, and `docs/update/v.0.1.0.md`.
-4. *(Optional / Post-Capstone)* AI Vision photo-proof pre-screening and Commercial MDM / iOS `FamilyControls`.
+### Remaining Scope
+- *(Optional / Post-Capstone)* AI Vision photo-proof pre-screening and Commercial MDM / iOS `FamilyControls` enforcement.
 
 > [!NOTE]
-> **Final Step (Last):** **Physical Android `.apk` Build & E2E Device Walkthrough (`NFR-6.3`)** is intentionally deferred until **all** code and features above are complete.
+> **Final Step (Last):** **Physical Android `.apk` Build & E2E Device Walkthrough (`NFR-6.3`)** — all code and documentation items are complete and verified (`tsc`, `lint:standards`, `expo lint`, `npm test`). Ready for standalone `.apk` build and physical device verification.

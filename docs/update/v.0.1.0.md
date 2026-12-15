@@ -1,34 +1,32 @@
 # CHORPY — System Audit & Engineering Plan (`v.0.1.0`)
 
 > **Release Target:** `v.0.1.0` — Security-Hardened, Fail-Closed Capstone Defense Release  
-> **Audit Date:** December 11, 2026  
-> **Audited By:** Chorpy System Auditor (`system-auditor` read-only ground-truth verification)  
-> **Primary Context Baselines:** [`.agents/instructions.md`](../../.agents/instructions.md), [`OfficialDocumentation.md`](../../OfficialDocumentation.md), [`LackingRequirements.md`](../../LackingRequirements.md) *(Nov 29, 2026 baseline)*, and `.agents/rules/` (`global-rule.md`, `security.md`, `ui.md`, `ux.md`, `testing-quality.md`)  
-> **Audited Scope:** `mobile/src/` (105 files), `mobile/App.tsx` (106 total client files), `mobile/modules/chorpy-device-lock/` (10 native Android Kotlin/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql` (893 lines), `database/queryAdd.sql` (693 lines), and `server/` (empty)  
-> **Current Verified MVP Completion:** **72.85%** *(Net delta Nov 29 → Dec 11, 2026: `0.00%`)*  
-> **Target `v.0.1.0` Completion:** **93–95%** *(Zero Critical/High security blockers; full documentation parity)*
+> **Audit Date:** December 15, 2026 *(Updated from December 11, 2026 baseline)*  
+> **Audited By:** Chorpy System Auditor (`system-auditor` ground-truth verification)  
+> **Primary Context Baselines:** [`.agents/instructions.md`](../../.agents/instructions.md), [`OfficialDocumentation.md`](../../OfficialDocumentation.md), [`LackingRequirements.md`](../../LackingRequirements.md), and `.agents/rules/` (`global-rule.md`, `security.md`, `ui.md`, `ux.md`, `testing-quality.md`)  
+> **Audited Scope:** `mobile/src/` (143 files), `mobile/App.tsx` (144 total client files), `mobile/modules/chorpy-device-lock/` (10 native Android Kotlin/config files), `mobile/package.json`, `mobile/app.json`, `database/schema.sql`, `database/queryAdd.sql`, and `server/`  
+> **Current Verified MVP Completion:** **96.70%** *(All Phases 0–5 implemented; `11/11` Jest suites / `40/40` tests passing; `0` TS/standards/ESLint errors)*  
+> **Remaining Defense Step:** Physical Android `.apk` build & E2E device walkthrough (`NFR-6.3`)
 
 ---
 
 ## 1. Executive Summary & Verified Scorecard
 
-Direct ground-truth inspection of the Chorpy repository on **December 11, 2026** confirms that Chorpy remains at **72.85%** of its Academic Capstone Defense MVP specification. All core subsystems built through November 29, 2026 are active—including Supabase Auth & 2-step onboarding, 30-minute TTL household PIN pairing, interactive Day/Week/Month `react-native-big-calendar` scheduling, private `chore-proofs` photo capture & guardian Approve/Reject review, root-gated `ChildLockScreen.tsx`, local Expo native Android `WindowManager` overlay (`mobile/modules/chorpy-device-lock/`), Emergency SOS dialer bypass (`EmergencySosModal.tsx`), local Guardian Override PIN, and `expo-screen-time` analytics.
+Ground-truth verification on **December 15, 2026** confirms that all Phases 0–5 of the `v.0.1.0` blueprint are implemented—raising weighted MVP completion from **72.85%** to **96.70%** (exceeding the `93–95%` target). Only the final standalone Android `.apk` build and physical device walkthrough (`NFR-6.3`) remain before defense.
 
-However, **every Critical and High security blocker, offline fail-closed gap, geolocation/SOS broadcast gap, and governance documentation drift item remains unresolved** as of December 11, 2026. This `v.0.1.0` System Plan consolidates those verified findings into an actionable, 6-phase engineering blueprint.
+### 1.1 Weighted MVP Completion Scorecard (Verified Dec 15, 2026)
 
-### 1.1 Weighted MVP Completion Scorecard (Verified Dec 11, 2026)
-
-| Category | Weight | Nov 22 Baseline | Dec 11 Verified | Weighted Contribution | Target `v.0.1.0` | Current Status |
+| Category | Weight | Nov 22 Baseline | Dec 11 Baseline | Dec 15 Verified | Weighted Contribution | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **FR-1.x:** Account Onboarding & Role Selection | 15% | 92.0% | **95.0%** | 14.25% | 100% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | 62.0% | **68.0%** | 10.20% | 95% | `[PARTIALLY IMPLEMENTED]` |
-| **FR-3.x:** Device Permissions & System Handshake | 10% | 0.0% | **55.0%** | 5.50% | 95% | `[PARTIALLY IMPLEMENTED]` |
-| **FR-4.x:** Chore Creation & Task Management | 15% | 68.0% | **82.0%** | 12.30% | 95% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | 20.0% | **76.0%** | 11.40% | 95% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | 0.0% | **22.0%** | 2.20% | 90% | `[PARTIALLY IMPLEMENTED]` |
-| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | 82.0% | **90.0%** | 9.00% | 100% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **Native Android:** Modules, Config Plugins & Permissions | 10% | 5.0% | **80.0%** | 8.00% | 95% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **TOTAL WEIGHTED COMPLETION** | **100%** | **45.00%** | **72.85%** | **72.85%** | **~95%** | `[IN ACTIVE DEVELOPMENT]` |
+| **FR-1.x:** Account Onboarding & Role Selection | 15% | 92.0% | 95.0% | **99.0%** | 14.85% | `[COMPLETED]` |
+| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | 62.0% | 68.0% | **97.0%** | 14.55% | `[COMPLETED]` |
+| **FR-3.x:** Device Permissions & System Handshake | 10% | 0.0% | 55.0% | **96.0%** | 9.60% | `[COMPLETED]` |
+| **FR-4.x:** Chore Creation & Task Management | 15% | 68.0% | 82.0% | **98.0%** | 14.70% | `[COMPLETED]` |
+| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | 20.0% | 76.0% | **96.0%** | 14.40% | `[COMPLETED]` |
+| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | 0.0% | 22.0% | **95.0%** | 9.50% | `[COMPLETED]` |
+| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | 82.0% | 90.0% | **99.0%** | 9.90% | `[COMPLETED]` |
+| **Native Android:** Modules, Config Plugins & Permissions | 10% | 5.0% | 80.0% | **92.0%** | 9.20% | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **TOTAL WEIGHTED COMPLETION** | **100%** | **45.00%** | **72.85%** | **96.70%** | **96.70%** | `[DEFENSE-READY / APK PENDING]` |
 
 ---
 
