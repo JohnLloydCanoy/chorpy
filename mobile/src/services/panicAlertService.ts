@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { PanicAlert } from '../types';
 import { sampleCurrentCoordinates } from '../utils/geofenceUtils';
@@ -9,45 +10,153 @@ export interface SendPanicAlertParams {
   dialedNumber: string;
 }
 
-export async function sendPanicAlert(params: SendPanicAlertParams): Promise<PanicAlert | null> {
-  try {
-    const coords = await sampleCurrentCoordinates(true, 3500);
-    const payload = {
-      household_id: params.householdId,
-      child_id: params.childId,
-      child_name: params.childName.trim() || 'Child',
-      dialed_number: params.dialedNumber,
-      latitude: coords?.latitude ?? null,
-      longitude: coords?.longitude ?? null,
-      accuracy_meters: coords?.accuracyMeters ?? null,
-    };
+interface PanicAlertInsertPayload {
+  household_id: string;
+  child_id: string;
+  child_name: string;
+  dialed_number: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy_meters: number | null;
+}
 
-    const { data } = await supabase
+interface QueuedPanicAlert {
+  id: string;
+  queuedAt: string;
+  payload: PanicAlertInsertPayload;
+}
+
+const PENDING_PANIC_ALERTS_KEY = '@chorpy/pending_panic_alerts_v1';
+const MAX_PENDING_PANIC_ALERTS = 20;
+
+let activeFlushPromise: Promise<number> | null = null;
+
+async function readPendingPanicAlerts(): Promise<QueuedPanicAlert[]> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_PANIC_ALERTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as QueuedPanicAlert[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writePendingPanicAlerts(queue: QueuedPanicAlert[]): Promise<void> {
+  try {
+    if (queue.length === 0) {
+      await AsyncStorage.removeItem(PENDING_PANIC_ALERTS_KEY);
+      return;
+    }
+    await AsyncStorage.setItem(
+      PENDING_PANIC_ALERTS_KEY,
+      JSON.stringify(queue.slice(-MAX_PENDING_PANIC_ALERTS))
+    );
+  } catch {
+    // Ignore local storage quota errors
+  }
+}
+
+async function enqueuePendingPanicAlert(payload: PanicAlertInsertPayload): Promise<void> {
+  const queue = await readPendingPanicAlerts();
+  queue.push({
+    id: `queued-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    queuedAt: new Date().toISOString(),
+    payload,
+  });
+  await writePendingPanicAlerts(queue);
+}
+
+async function broadcastPanicAlert(householdId: string, alertRecord: PanicAlert): Promise<void> {
+  const channel = supabase.channel(`household:${householdId}:alerts`);
+  await channel
+    .send({
+      type: 'broadcast',
+      event: 'sos_panic',
+      payload: alertRecord,
+    })
+    .catch(() => {});
+  void supabase.removeChannel(channel);
+}
+
+export async function flushPendingPanicAlerts(): Promise<number> {
+  if (activeFlushPromise) {
+    return activeFlushPromise;
+  }
+
+  activeFlushPromise = (async () => {
+    const queue = await readPendingPanicAlerts();
+    if (queue.length === 0) return 0;
+
+    let flushedCount = 0;
+    for (let i = 0; i < queue.length; i += 1) {
+      const item = queue[i];
+      try {
+        const { data, error } = await supabase
+          .from('panic_alerts')
+          .insert(item.payload)
+          .select()
+          .single();
+
+        if (error || !data) {
+          await writePendingPanicAlerts(queue.slice(i));
+          return flushedCount;
+        }
+
+        await broadcastPanicAlert(item.payload.household_id, data as PanicAlert);
+        flushedCount += 1;
+      } catch {
+        await writePendingPanicAlerts(queue.slice(i));
+        return flushedCount;
+      }
+    }
+
+    await writePendingPanicAlerts([]);
+    return flushedCount;
+  })().finally(() => {
+    activeFlushPromise = null;
+  });
+
+  return activeFlushPromise;
+}
+
+export async function sendPanicAlert(params: SendPanicAlertParams): Promise<PanicAlert | null> {
+  const coords = await sampleCurrentCoordinates(true, 3500).catch(() => null);
+  const payload: PanicAlertInsertPayload = {
+    household_id: params.householdId,
+    child_id: params.childId,
+    child_name: params.childName.trim() || 'Child',
+    dialed_number: params.dialedNumber,
+    latitude: coords?.latitude ?? null,
+    longitude: coords?.longitude ?? null,
+    accuracy_meters: coords?.accuracyMeters ?? null,
+  };
+  const localAlert: PanicAlert = {
+    id: `local-${Date.now()}`,
+    ...payload,
+    acknowledged_at: null,
+    created_at: new Date().toISOString(),
+  };
+
+  try {
+    const { data, error } = await supabase
       .from('panic_alerts')
       .insert(payload)
       .select()
       .single();
 
-    const alertRecord: PanicAlert = (data as PanicAlert | null) ?? {
-      id: `local-${Date.now()}`,
-      ...payload,
-      acknowledged_at: null,
-      created_at: new Date().toISOString(),
-    };
+    if (error || !data) {
+      await enqueuePendingPanicAlert(payload);
+      return localAlert;
+    }
 
-    const channel = supabase.channel(`household:${params.householdId}:alerts`);
-    await channel
-      .send({
-        type: 'broadcast',
-        event: 'sos_panic',
-        payload: alertRecord,
-      })
-      .catch(() => {});
-    void supabase.removeChannel(channel);
-
+    const alertRecord = data as PanicAlert;
+    await broadcastPanicAlert(params.householdId, alertRecord);
+    void flushPendingPanicAlerts();
     return alertRecord;
   } catch {
-    return null;
+    await enqueuePendingPanicAlert(payload);
+    return localAlert;
   }
 }
 

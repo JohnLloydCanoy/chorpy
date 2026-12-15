@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { Linking, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Linking, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { Button } from '../components/Button';
+import { PinDigitBoxes } from '../components/onboarding/PinDigitBoxes';
 import { borderRadius, colors, spacing, typography } from '../theme';
 import { GuardianInviteRole, parseInviteQrPayload } from '../utils/inviteQrUtils';
 
@@ -11,7 +12,7 @@ export interface JoinCircleScreenProps {
   requestedRole: GuardianInviteRole;
   onChangeRequestedRole: (role: GuardianInviteRole) => void;
   isAdult: boolean;
-  onSubmit: () => void;
+  onSubmit: (pinOverride?: string, roleOverride?: GuardianInviteRole) => void;
   onBack: () => void;
   loading: boolean;
   error?: string | null;
@@ -53,6 +54,15 @@ export function JoinCircleScreen({
     setScannerOpen(true);
   }, [permission?.granted, requestPermission]);
 
+  const handlePinComplete = useCallback(
+    (completedPin: string) => {
+      if (!loading && !isLockedOut) {
+        onSubmit(completedPin);
+      }
+    },
+    [isLockedOut, loading, onSubmit]
+  );
+
   const handleBarCodeScanned = useCallback(
     (result: BarcodeScanningResult) => {
       const parsed = parseInviteQrPayload(result.data || '');
@@ -67,8 +77,11 @@ export function JoinCircleScreen({
       }
       setScanError(null);
       setScannerOpen(false);
+      if ((!isAdult || Boolean(parsed.role)) && !loading && !isLockedOut) {
+        onSubmit(parsed.pin, parsed.role);
+      }
     },
-    [isAdult, onChangeRequestedRole, onPinChange]
+    [isAdult, isLockedOut, loading, onChangeRequestedRole, onPinChange, onSubmit]
   );
 
   return (
@@ -126,19 +139,13 @@ export function JoinCircleScreen({
         </View>
       ) : null}
 
-      <View style={styles.pinContainer}>
-        <TextInput
-          style={styles.pinInput}
-          placeholder="••••••"
-          placeholderTextColor={colors.textMuted}
-          value={pin}
-          onChangeText={(val) => onPinChange(val.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="numeric"
-          maxLength={6}
-          editable={!loading && !isLockedOut}
-          autoFocus
-        />
-      </View>
+      <PinDigitBoxes
+        value={pin}
+        onChange={onPinChange}
+        onComplete={handlePinComplete}
+        disabled={loading || isLockedOut}
+        autoFocus
+      />
 
       <TouchableOpacity
         style={styles.scanBtn}
@@ -162,7 +169,7 @@ export function JoinCircleScreen({
         variant="primary"
         loading={loading}
         disabled={!isPinValid || loading || isLockedOut}
-        onPress={onSubmit}
+        onPress={() => onSubmit()}
         style={styles.submitBtn}
       />
 
@@ -218,8 +225,6 @@ const styles = StyleSheet.create({
   roleChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   roleChipText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.textSecondary },
   roleChipTextActive: { color: colors.primary },
-  pinContainer: { marginVertical: spacing.sm, alignItems: 'center' },
-  pinInput: { width: '100%', backgroundColor: colors.background, borderRadius: borderRadius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: typography.fontSizes.xxl, fontFamily: typography.fontFamily.mainBold, color: colors.primary, textAlign: 'center', letterSpacing: 10, borderWidth: 2, borderColor: colors.primarySoft, minHeight: 56 },
   scanBtn: { minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
   scanBtnText: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold, color: colors.primary },
   hintText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.md },

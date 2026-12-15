@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { readLastKnownLockState, writeLastKnownLockState } from '../services/deviceLockStorage';
@@ -12,6 +13,7 @@ import {
   setAppForegroundVisibility,
   syncNativeLockEnforcement,
 } from '../services/nativeDeviceLockService';
+import { flushPendingPanicAlerts } from '../services/panicAlertService';
 import { Chore, LockStatus, UserRole } from '../types';
 import { deriveChildChoreLockInfo, getDefaultChildDeviceName } from '../utils/deviceLockUtils';
 
@@ -58,6 +60,7 @@ export function useDeviceLock({
   const isCacheHydrated = !isEligible || (Boolean(userId) && hydratedUserId === userId);
   const isMountedRef = useRef(true);
   const hasServerSyncedRef = useRef(false);
+  const wasOfflineRef = useRef(false);
   const registeredForUserRef = useRef<string | null>(null);
   const choresRef = useRef<Chore[]>(chores);
 
@@ -114,6 +117,7 @@ export function useDeviceLock({
       if (householdId) {
         void syncGuardianOverridePinFromCloud(householdId);
       }
+      void flushPendingPanicAlerts();
 
       if (isMountedRef.current) {
         setNowTickMs(Date.now());
@@ -203,6 +207,25 @@ export function useDeviceLock({
       if (isActive && isEligible) void refreshLockState();
     });
     return () => subscription.remove();
+  }, [isEligible, refreshLockState]);
+
+  useEffect(() => {
+    if (!isEligible) {
+      wasOfflineRef.current = false;
+      return;
+    }
+    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
+      const isOffline = state.isConnected === false || state.isInternetReachable === false;
+      const isOnline = state.isConnected === true && state.isInternetReachable !== false;
+      if (isOffline) {
+        wasOfflineRef.current = true;
+      } else if (isOnline && wasOfflineRef.current) {
+        wasOfflineRef.current = false;
+        void refreshLockState();
+        void flushPendingPanicAlerts();
+      }
+    });
+    return () => unsubscribe();
   }, [isEligible, refreshLockState]);
 
   const derived = useMemo(

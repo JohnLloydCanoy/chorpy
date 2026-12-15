@@ -107,13 +107,15 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
     }
   }
 
-  async function handleJoinSubmit() {
-    if (pinLockoutSec > 0) return;
-    if (pin.trim().length !== 6) return setError('Please enter a valid 6-digit Family PIN.');
+  async function handleJoinSubmit(pinOverride?: string, roleOverride?: GuardianInviteRole) {
+    if (loading || pinLockoutSec > 0) return;
+    const activePin = (pinOverride ?? pin).trim();
+    const activeRole = roleOverride ?? requestedGuardianRole;
+    if (activePin.length !== 6) return setError('Please enter a valid 6-digit Family PIN.');
     setError(null);
     setLoading(true);
     try {
-      await householdService.verifyPin(pin);
+      await householdService.verifyPin(activePin);
     } catch (err: any) {
       handlePinFailureMessage(err?.message, 'Invalid or expired Family PIN.');
       setLoading(false);
@@ -123,9 +125,9 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
       await registerAndLink(
         (userId) =>
           householdService.joinHouseholdWithPin(
-            pin,
+            activePin,
             userId,
-            step1Data.role === 'child' ? undefined : requestedGuardianRole
+            step1Data.role === 'child' ? undefined : activeRole
           ),
         'Failed to join family. Please check the PIN and try again.'
       );

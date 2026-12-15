@@ -1,11 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { useCameraPermissions } from 'expo-camera';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, PendingChoreProof, UserRole } from '../../types';
 import { getChoreProofRemainingLabel } from '../../services/choreProofStorageService';
-import { compressChoreProofPhoto } from '../../utils/choreProofCompression';
 import { isGuardianRole } from '../../utils/roleUtils';
+import { ChoreProofCameraModal } from './ChoreProofCameraModal';
 import { ChoreProofPreview } from './ChoreProofPreview';
 
 export interface ChoreProofSectionProps {
@@ -32,7 +32,8 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   role, chore, pendingProof, onCapturePhoto, submitting = false,
   submitError, onApproveChore, onRejectChore, reviewLoading = null, reviewError,
 }: ChoreProofSectionProps) {
-  const [capturing, setCapturing] = useState(false);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraDeniedPermanently, setCameraDeniedPermanently] = useState(false);
   const [showRejectComposer, setShowRejectComposer] = useState(false);
@@ -45,42 +46,27 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   const ttlLabel = getChoreProofRemainingLabel(chore.proof_expires_at);
 
   const handleCapturePhoto = useCallback(async () => {
-    if (!onCapturePhoto || submitting || capturing) return;
+    if (!onCapturePhoto || submitting) return;
     setCameraError(null);
-    setCapturing(true);
-    try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        setCameraDeniedPermanently(!permission.canAskAgain);
+    if (!cameraPermission?.granted) {
+      const res = await requestCameraPermission();
+      if (!res.granted) {
+        setCameraDeniedPermanently(!res.canAskAgain);
         setCameraError('Camera permission is required to capture chore proof. Please enable camera access.');
         return;
       }
-      setCameraDeniedPermanently(false);
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 0.7,
-        base64: true,
-      });
-      if (result.canceled || !result.assets || result.assets.length === 0) return;
-      const asset = result.assets[0];
-      try {
-        const compressed = await compressChoreProofPhoto(asset.uri, asset.width, asset.height);
-        onCapturePhoto(compressed);
-      } catch {
-        if (!asset.base64) {
-          setCameraError('Photo data could not be read from the camera. Please try again.');
-          return;
-        }
-        onCapturePhoto({ uri: asset.uri, base64: asset.base64, mimeType: asset.mimeType || 'image/jpeg' });
-      }
-    } catch (err: unknown) {
-      setCameraError(
-        err instanceof Error && err.message.trim() ? err.message : 'Unable to open camera. Please try again.'
-      );
-    } finally {
-      setCapturing(false);
     }
-  }, [capturing, onCapturePhoto, submitting]);
+    setCameraDeniedPermanently(false);
+    setCameraOpen(true);
+  }, [cameraPermission?.granted, onCapturePhoto, requestCameraPermission, submitting]);
+
+  const handlePhotoCaptured = useCallback(
+    (proof: PendingChoreProof) => {
+      setCameraOpen(false);
+      onCapturePhoto?.(proof);
+    },
+    [onCapturePhoto]
+  );
 
   const handleApprove = useCallback(() => {
     if (onApproveChore && !reviewLoading && !submitting) void onApproveChore(chore);
@@ -108,7 +94,7 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   }
 
   const showChildCapture = role === 'child' && (chore.status === 'pending' || chore.status === 'rejected');
-  const busy = submitting || capturing || Boolean(reviewLoading);
+  const busy = submitting || Boolean(reviewLoading);
 
   return (
     <View style={styles.card}>
@@ -143,18 +129,19 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
           )}
           <TouchableOpacity
             style={[styles.cameraButton, busy && styles.disabledButton]}
-            onPress={handleCapturePhoto}
+            onPress={() => void handleCapturePhoto()}
             disabled={busy}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={pendingProof ? 'Retake photo proof' : 'Take photo proof'}
           >
-            {capturing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Text style={styles.cameraButtonText}>{pendingProof ? 'Retake Photo' : 'Take Photo Proof'}</Text>
-            )}
+            <Text style={styles.cameraButtonText}>{pendingProof ? 'Retake Photo' : 'Take Photo Proof'}</Text>
           </TouchableOpacity>
+          <ChoreProofCameraModal
+            visible={cameraOpen}
+            onClose={() => setCameraOpen(false)}
+            onPhotoCaptured={handlePhotoCaptured}
+          />
           {cameraError ? <Text style={styles.errorText}>{cameraError}</Text> : null}
           {cameraDeniedPermanently ? (
             <TouchableOpacity
