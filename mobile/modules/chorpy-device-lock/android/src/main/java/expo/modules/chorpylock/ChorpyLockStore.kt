@@ -2,10 +2,57 @@ package expo.modules.chorpylock
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 internal class ChorpyLockStore(context: Context) {
-  private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  private val prefs: SharedPreferences = openEncryptedPrefs(context.applicationContext)
+
+  private fun openEncryptedPrefs(appContext: Context): SharedPreferences {
+    val encrypted = createEncryptedPrefsOrNull(appContext) ?: run {
+      appContext.deleteSharedPreferences(SECURE_PREFS_NAME)
+      createEncryptedPrefsOrNull(appContext)
+    } ?: appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    migrateLegacyPrefsIfNeeded(appContext, encrypted)
+    return encrypted
+  }
+
+  private fun createEncryptedPrefsOrNull(appContext: Context): SharedPreferences? {
+    return try {
+      val masterKey = MasterKey.Builder(appContext)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+      EncryptedSharedPreferences.create(
+        appContext,
+        SECURE_PREFS_NAME,
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+      )
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  private fun migrateLegacyPrefsIfNeeded(appContext: Context, target: SharedPreferences) {
+    val legacy = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    if (legacy === target || legacy.all.isEmpty() || target.all.isNotEmpty()) return
+    target.edit()
+      .putBoolean(KEY_IS_LOCKED, legacy.getBoolean(KEY_IS_LOCKED, false))
+      .putBoolean(KEY_IS_CHILD_ACCOUNT, legacy.getBoolean(KEY_IS_CHILD_ACCOUNT, false))
+      .putString(KEY_ACTIVE_CHORE_TITLE, legacy.getString(KEY_ACTIVE_CHORE_TITLE, "") ?: "")
+      .putString(KEY_PARENT_PHONE, legacy.getString(KEY_PARENT_PHONE, "") ?: "")
+      .putString(KEY_PARENT_NAME, legacy.getString(KEY_PARENT_NAME, "") ?: "")
+      .putLong(KEY_NEXT_LOCK_AT_MS, legacy.getLong(KEY_NEXT_LOCK_AT_MS, 0L))
+      .putLong(KEY_OVERRIDE_UNTIL_MS, legacy.getLong(KEY_OVERRIDE_UNTIL_MS, 0L))
+      .putBoolean(KEY_MAIN_VISIBLE, legacy.getBoolean(KEY_MAIN_VISIBLE, true))
+      .putBoolean(KEY_SOS_IN_PROGRESS, legacy.getBoolean(KEY_SOS_IN_PROGRESS, false))
+      .apply()
+    legacy.edit().clear().apply()
+  }
 
   var isLocked: Boolean
     get() = prefs.getBoolean(KEY_IS_LOCKED, false)
@@ -74,6 +121,7 @@ internal class ChorpyLockStore(context: Context) {
 
   companion object {
     private const val PREFS_NAME = "chorpy_device_lock_prefs"
+    private const val SECURE_PREFS_NAME = "chorpy_device_lock_secure_prefs"
     private const val KEY_IS_LOCKED = "is_locked"
     private const val KEY_IS_CHILD_ACCOUNT = "is_child_account"
     private const val KEY_ACTIVE_CHORE_TITLE = "active_chore_title"

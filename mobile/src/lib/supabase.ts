@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { AppState, Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { secureStorageAdapter } from './secureStorageAdapter';
 
 const rawUrl = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
 // Strip any accidental trailing slashes or /rest/v1 paths
@@ -87,7 +87,7 @@ function createChorpySupabaseClient(): SupabaseClient {
 
   return createClient(safeUrl, safeKey, {
     auth: {
-      storage: Platform.OS === 'web' ? webSafeStorage : AsyncStorage,
+      storage: Platform.OS === 'web' ? webSafeStorage : secureStorageAdapter,
       autoRefreshToken: isSupabaseConfigured,
       persistSession: true,
       detectSessionInUrl: false,

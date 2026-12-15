@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { readLastKnownLockState, writeLastKnownLockState } from '../services/deviceLockStorage';
 import { deviceService } from '../services/deviceService';
 import { getActiveOverrideUntilMs } from '../services/guardianOverrideService';
 import {
@@ -45,25 +46,51 @@ export function useDeviceLock({
   const isEligible = Boolean(enabled && role === 'child' && userId);
 
   const [rawLockStatus, setRawLockStatus] = useState<LockStatus>('unlocked');
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
   const [overrideUntilMs, setOverrideUntilMs] = useState<number>(0);
   const [canDrawOverlays, setCanDrawOverlays] = useState<boolean>(Platform.OS !== 'android');
   const [isLoading, setIsLoading] = useState<boolean>(isEligible);
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
+  const isCacheHydrated = !isEligible || (Boolean(userId) && hydratedUserId === userId);
   const isMountedRef = useRef(true);
+  const hasServerSyncedRef = useRef(false);
   const registeredForUserRef = useRef<string | null>(null);
   const choresRef = useRef<Chore[]>(chores);
 
-  useEffect(() => {
-    choresRef.current = chores;
-  }, [chores]);
-
+  useEffect(() => { choresRef.current = chores; }, [chores]);
   useEffect(() => {
     isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
+    return () => { isMountedRef.current = false; };
   }, []);
+
+  const applyLockStatus = useCallback(
+    (nextStatus: LockStatus, persist = true) => {
+      hasServerSyncedRef.current = true;
+      setRawLockStatus(nextStatus);
+      if (persist && userId) {
+        void writeLastKnownLockState(userId, nextStatus === 'locked');
+      }
+    },
+    [userId]
+  );
+
+  useEffect(() => {
+    if (!isEligible || !userId) {
+      hasServerSyncedRef.current = false;
+      return;
+    }
+    let active = true;
+    hasServerSyncedRef.current = false;
+    void readLastKnownLockState(userId).then((cachedLocked) => {
+      if (!active || !isMountedRef.current) return;
+      if (!hasServerSyncedRef.current) {
+        setRawLockStatus(cachedLocked ? 'locked' : 'unlocked');
+      }
+      setHydratedUserId(userId);
+    });
+    return () => { active = false; };
+  }, [isEligible, userId]);
 
   const refreshLockState = useCallback(async () => {
     if (!isEligible || !userId) {
@@ -95,7 +122,7 @@ export function useDeviceLock({
 
       const syncedStatus = await deviceService.syncScheduledChoreLock(userId, choresRef.current);
       if (isMountedRef.current) {
-        setRawLockStatus(syncedStatus);
+        applyLockStatus(syncedStatus);
       }
     } catch {
       // Preserve last known lock state when network is temporarily unavailable
@@ -104,7 +131,7 @@ export function useDeviceLock({
         setIsLoading(false);
       }
     }
-  }, [householdId, isEligible, role, userId]);
+  }, [applyLockStatus, householdId, isEligible, role, userId]);
 
   useEffect(() => {
     if (!isEligible || !userId) {
@@ -122,55 +149,34 @@ export function useDeviceLock({
     const handleDeviceChange = (payload: { new?: Record<string, unknown> }) => {
       const nextStatus = payload.new?.lock_status;
       if ((nextStatus === 'locked' || nextStatus === 'unlocked') && isMountedRef.current) {
-        setRawLockStatus(nextStatus);
+        applyLockStatus(nextStatus);
         setIsLoading(false);
       }
     };
 
     const channel = supabase
       .channel(`public:devices:child:${userId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'devices', filter: `child_id=eq.${userId}` },
-        handleDeviceChange
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'devices', filter: `child_id=eq.${userId}` },
-        handleDeviceChange
-      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'devices', filter: `child_id=eq.${userId}` }, handleDeviceChange)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'devices', filter: `child_id=eq.${userId}` }, handleDeviceChange)
       .subscribe();
 
-    return () => {
-      active = false;
-      void supabase.removeChannel(channel);
-    };
-  }, [isEligible, refreshLockState, userId]);
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [applyLockStatus, isEligible, refreshLockState, userId]);
 
   useEffect(() => {
     if (!isEligible || !userId) return;
     let active = true;
-
-    deviceService
-      .syncScheduledChoreLock(userId, chores)
+    deviceService.syncScheduledChoreLock(userId, chores)
       .then((status) => {
-        if (active && isMountedRef.current) {
-          setNowTickMs(Date.now());
-          setRawLockStatus(status);
-        }
+        if (active && isMountedRef.current) { setNowTickMs(Date.now()); applyLockStatus(status); }
       })
       .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, [chores, isEligible, userId]);
+    return () => { active = false; };
+  }, [applyLockStatus, chores, isEligible, userId]);
 
   useEffect(() => {
     if (!isEligible) return;
-    const intervalId = setInterval(() => {
-      void refreshLockState();
-    }, SYNC_INTERVAL_MS);
+    const intervalId = setInterval(() => { void refreshLockState(); }, SYNC_INTERVAL_MS);
     return () => clearInterval(intervalId);
   }, [isEligible, refreshLockState]);
 
@@ -178,11 +184,7 @@ export function useDeviceLock({
     if (!isEligible || overrideUntilMs <= Date.now()) return;
     const delayMs = Math.max(1000, overrideUntilMs - Date.now() + 250);
     const timerId = setTimeout(() => {
-      if (isMountedRef.current) {
-        setOverrideUntilMs(0);
-        setNowTickMs(Date.now());
-        void refreshLockState();
-      }
+      if (isMountedRef.current) { setOverrideUntilMs(0); setNowTickMs(Date.now()); void refreshLockState(); }
     }, delayMs);
     return () => clearTimeout(timerId);
   }, [isEligible, overrideUntilMs, refreshLockState]);
@@ -192,9 +194,7 @@ export function useDeviceLock({
     const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
       const isActive = nextState === 'active';
       setAppForegroundVisibility(isActive);
-      if (isActive && isEligible) {
-        void refreshLockState();
-      }
+      if (isActive && isEligible) void refreshLockState();
     });
     return () => subscription.remove();
   }, [isEligible, refreshLockState]);
@@ -210,6 +210,10 @@ export function useDeviceLock({
   const isLocked = isRawDeviceLocked && !hasActiveOverride;
 
   useEffect(() => {
+    if (isEligible && !isCacheHydrated) return;
+    if (isEligible && userId && derived.hasLocalDueChore) {
+      void writeLastKnownLockState(userId, true);
+    }
     void syncNativeLockEnforcement({
       isLocked,
       isChildAccount: isEligible,
@@ -221,15 +225,9 @@ export function useDeviceLock({
       householdId,
     });
   }, [
-    derived.activeChoreTitle,
-    derived.nextLockAtEpochMs,
-    effectiveOverrideUntilMs,
-    hasActiveOverride,
-    householdId,
-    isEligible,
-    isLocked,
-    parentName,
-    parentPhoneNumber,
+    derived.activeChoreTitle, derived.hasLocalDueChore, derived.nextLockAtEpochMs,
+    effectiveOverrideUntilMs, hasActiveOverride, householdId, isCacheHydrated,
+    isEligible, isLocked, parentName, parentPhoneNumber, userId,
   ]);
 
   const activateTemporaryOverride = useCallback((untilMs: number) => {

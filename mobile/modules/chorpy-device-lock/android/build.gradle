@@ -23,3 +23,7 @@ kotlin {
     apiVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1
   }
 }
+
+dependencies {
+  implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+}
