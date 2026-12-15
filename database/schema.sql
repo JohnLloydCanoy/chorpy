@@ -321,6 +321,41 @@ create trigger on_chore_synced_immediate_lock
   after insert or update of lock_mode, assigned_child_id, status on public.chores
   for each row execute function public.sync_immediate_chore_device_lock();
 
+create or replace function public.sync_chore_approval_device_unlock()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.status = 'approved' and old.status is distinct from 'approved' then
+    if not exists (
+      select 1
+      from public.chores c
+      where c.assigned_child_id = new.assigned_child_id
+        and c.id <> new.id
+        and c.status in ('pending', 'rejected', 'awaiting_approval')
+        and (
+          c.lock_mode = 'immediate'
+          or c.lock_at <= timezone('utc'::text, now())
+        )
+    ) then
+      update public.devices
+        set lock_status = 'unlocked',
+            last_seen = timezone('utc'::text, now())
+        where child_id = new.assigned_child_id
+          and lock_status = 'locked';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_chore_approved_device_unlock on public.chores;
+create trigger on_chore_approved_device_unlock
+  after update of status on public.chores
+  for each row execute function public.sync_chore_approval_device_unlock();
+
 -- 7. Automatic Profile Creation on Signup Trigger
 create or replace function public.handle_new_user()
 returns trigger
