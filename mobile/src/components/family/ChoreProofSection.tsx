@@ -187,6 +187,25 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
             proofExpiresAt={chore.proof_expires_at}
             ttlLabel={ttlLabel}
           />
+          {chore.is_within_geofence != null ? (
+            <View
+              style={[
+                styles.geofencePill,
+                chore.is_within_geofence ? styles.geofenceOk : styles.geofenceOutside,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.geofenceText,
+                  chore.is_within_geofence ? styles.geofenceOkText : styles.geofenceOutsideText,
+                ]}
+              >
+                {chore.is_within_geofence
+                  ? 'Location Verified: At Home'
+                  : 'Location Warning: Outside Home Zone'}
+              </Text>
+            </View>
+          ) : null}
           <Text style={styles.expiryNotice}>Proof photos expire automatically and are deleted after 3 hours.</Text>
           {reviewError ? <Text style={styles.errorText}>{reviewError}</Text> : null}
           {showRejectComposer ? (
@@ -314,6 +333,12 @@ const styles = StyleSheet.create({
   rejectInput: { minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, paddingHorizontal: spacing.md, fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.text },
   cancelRejectButton: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   cancelRejectText: { fontSize: typography.fontSizes.base, fontFamily: typography.fontFamily.secondarySemiBold, color: colors.primary },
+  geofencePill: { alignSelf: 'flex-start', borderRadius: borderRadius.sm, borderWidth: 1, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  geofenceOk: { backgroundColor: colors.successSoft, borderColor: colors.success },
+  geofenceOutside: { backgroundColor: colors.warningSoft, borderColor: colors.warning },
+  geofenceText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryBold },
+  geofenceOkText: { color: colors.success },
+  geofenceOutsideText: { color: colors.text },
   errorText: { fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, color: colors.danger },
   disabledButton: { opacity: 0.5 },
 });

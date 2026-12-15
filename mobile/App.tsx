@@ -19,7 +19,10 @@ import { MainNavBar, ScreenName } from './src/components/navigation/MainNavBar';
 import AppLoaderScreen from './src/screens/AppLoaderScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import { ChildLockScreen } from './src/screens/ChildLockScreen';
+import { EmergencyAlertModal } from './src/components/lock/EmergencyAlertModal';
 import { UnlockCelebrationModal } from './src/components/lock/UnlockCelebrationModal';
+import { acknowledgePanicAlert, subscribeToHouseholdPanicAlerts } from './src/services/panicAlertService';
+import { PanicAlert } from './src/types';
 import HomeScreen from './src/screens/HomeScreen';
 import MyFamilyScreen from './src/screens/MyFamilyScreen';
 import { PermissionHandshakeScreen } from './src/screens/PermissionHandshakeScreen';
@@ -61,7 +64,17 @@ function AppContent() {
   });
   const showChildLockGate = isAuthenticated && childLock.isLocked;
   const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const [incomingPanicAlert, setIncomingPanicAlert] = useState<PanicAlert | null>(null);
   const wasLockedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || isDemoMode || effectiveRole !== 'parent' || !profile?.household_id) {
+      return;
+    }
+    return subscribeToHouseholdPanicAlerts(profile.household_id, (alert) => {
+      setIncomingPanicAlert(alert);
+    });
+  }, [effectiveRole, isAuthenticated, isDemoMode, profile?.household_id]);
 
   useEffect(() => {
     const justUnlockedByApproval =
@@ -220,6 +233,12 @@ function AppContent() {
           visible={celebrationOpen}
           childDisplayName={childLock.childDisplayName}
           onDismiss={() => setCelebrationOpen(false)}
+        />
+        <EmergencyAlertModal
+          visible={Boolean(incomingPanicAlert)}
+          alert={incomingPanicAlert}
+          onAcknowledge={acknowledgePanicAlert}
+          onDismiss={() => setIncomingPanicAlert(null)}
         />
       </AddChoreOverlayProvider>
     </NotificationProvider>

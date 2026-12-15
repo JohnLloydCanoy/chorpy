@@ -93,4 +93,21 @@ export const householdService = {
     if (error) throw error;
     return data as Profile[];
   },
+
+  // Parent updates household home geofence coordinates and radius
+  async updateHouseholdLocation(
+    latitude: number,
+    longitude: number,
+    radiusMeters = 150
+  ): Promise<Household> {
+    const { data, error } = await supabase.rpc('update_household_location', {
+      p_latitude: latitude,
+      p_longitude: longitude,
+      p_radius_meters: radiusMeters,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to update household home location.');
+    }
+    return data as Household;
+  },
 };

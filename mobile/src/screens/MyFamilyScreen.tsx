@@ -13,6 +13,7 @@ import { ChoreTable } from '../components/family/ChoreTable';
 import { FamilyMembersList } from '../components/family/FamilyMembersList';
 import { FamilySubNav, FamilySubTab } from '../components/family/FamilySubNav';
 import { InviteFamilyModal } from '../components/family/InviteFamilyModal';
+import { FamilyMapView } from '../components/home/FamilyMapView';
 import { HomeHeaderActions } from '../components/home/HomeHeaderActions';
 
 interface MyFamilyScreenProps {
@@ -52,6 +53,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
 
   const [activeTab, setActiveTab] = useState<FamilySubTab>('chores');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
   const childIds = useMemo(() => childMembers.map((c) => c.id), [childMembers]);
   const {
@@ -172,6 +174,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
             pendingIds={pendingIds}
             onRetry={refetch}
             onSelectChore={openChore}
+            onPressLocation={() => setMapOpen(true)}
           />
         </View>
 
@@ -261,6 +264,15 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         householdId={householdId}
         role={effectiveRole}
         onClose={handleCloseInviteModal}
+      />
+
+      <FamilyMapView
+        visible={mapOpen}
+        role={effectiveRole}
+        householdId={householdId}
+        chores={notificationChores}
+        memberNameMap={memberNameMap}
+        onClose={() => setMapOpen(false)}
       />
     </View>
   );

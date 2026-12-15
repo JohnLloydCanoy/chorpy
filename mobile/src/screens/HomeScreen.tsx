@@ -9,6 +9,7 @@ import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { useScreenTime } from '../hooks/useScreenTime';
 import { ChoreCalendarView } from '../components/calendar/ChoreCalendarView';
+import { FamilyMapView } from '../components/home/FamilyMapView';
 import { FloatingAddButton } from '../components/common/FloatingAddButton';
 import { AddChoreForm } from '../components/family/AddChoreForm';
 import { HomeFloatingSwitch } from '../components/home/HomeFloatingSwitch';
@@ -21,6 +22,7 @@ interface HomeScreenProps {
 
 export default function HomeScreen({ role }: HomeScreenProps) {
   const [activeView, setActiveView] = useState<HomeViewMode>('home');
+  const [mapOpen, setMapOpen] = useState(false);
 
   const {
     effectiveRole,
@@ -150,6 +152,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
             pendingIds={pendingIds}
             onRetry={refetch}
             onSelectChore={openChore}
+            onPressLocation={() => setMapOpen(true)}
           />
         </View>
 
@@ -228,6 +231,15 @@ export default function HomeScreen({ role }: HomeScreenProps) {
         onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
         existingChores={visibleChores}
         onCancel={closeSheet}
+      />
+
+      <FamilyMapView
+        visible={mapOpen}
+        role={effectiveRole}
+        householdId={householdId}
+        chores={notificationChores}
+        memberNameMap={memberNameMap}
+        onClose={() => setMapOpen(false)}
       />
     </View>
   );

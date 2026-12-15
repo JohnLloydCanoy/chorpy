@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { triggerEmergencyDialer } from '../../services/nativeDeviceLockService';
+import { sendPanicAlert } from '../../services/panicAlertService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { ALL_SAFE_AREA_EDGES, getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
 
 export interface EmergencySosModalProps {
   visible: boolean;
+  householdId?: string | null;
+  childId?: string | null;
+  childDisplayName?: string;
   parentName: string | null;
   parentPhoneNumber: string | null;
   onClose: () => void;
@@ -14,6 +18,9 @@ export interface EmergencySosModalProps {
 
 export const EmergencySosModal = React.memo(function EmergencySosModal({
   visible,
+  householdId,
+  childId,
+  childDisplayName,
   parentName,
   parentPhoneNumber,
   onClose,
@@ -49,6 +56,14 @@ export const EmergencySosModal = React.memo(function EmergencySosModal({
     async (phone: string) => {
       setIsLaunching(true);
       setHelperNotice(null);
+      if (householdId && childId) {
+        void sendPanicAlert({
+          householdId,
+          childId,
+          childName: childDisplayName || 'Child',
+          dialedNumber: phone,
+        });
+      }
       try {
         const opened = await triggerEmergencyDialer(phone);
         if (!opened) {
@@ -60,7 +75,7 @@ export const EmergencySosModal = React.memo(function EmergencySosModal({
         setIsLaunching(false);
       }
     },
-    [onClose]
+    [childDisplayName, childId, householdId, onClose]
   );
 
   const handleCallEmergency = useCallback(() => {

@@ -4,7 +4,9 @@ import {
   uploadChoreProofPhoto,
 } from '../services/choreProofStorageService';
 import { choreService } from '../services/choreService';
+import { householdService } from '../services/householdService';
 import { Chore } from '../types';
+import { evaluateGeofencePresence, sampleCurrentCoordinates } from '../utils/geofenceUtils';
 
 export interface SubmitChoreProofParams {
   choreId: string;
@@ -93,7 +95,28 @@ export function useChoreProofActions({
           );
         }
 
-        const updated = await choreService.submitChoreProof(params.choreId, storagePath);
+        const [coords, household] = await Promise.all([
+          sampleCurrentCoordinates(false, 3500),
+          householdService.getMyHousehold().catch(() => null),
+        ]);
+        const geo = coords
+          ? {
+              lat: coords.latitude,
+              lng: coords.longitude,
+              isWithinGeofence:
+                household?.latitude != null && household?.longitude != null
+                  ? evaluateGeofencePresence(
+                      coords.latitude,
+                      coords.longitude,
+                      household.latitude,
+                      household.longitude,
+                      household.geofence_radius_meters ?? 150
+                    ).isWithinGeofence
+                  : null,
+            }
+          : null;
+
+        const updated = await choreService.submitChoreProof(params.choreId, storagePath, geo);
         if (isMountedRef.current) {
           setChores((prev) =>
             sortChoresDescending(prev.map((c) => (c.id === updated.id ? updated : c)))

@@ -1319,3 +1319,247 @@ create policy "Allow household parents to delete chores"
     and household_id is not null
     and household_id = public.get_my_household_id()
   );
+
+
+-- ================================================================
+-- 12. Household Geofence, Chore Proof GPS & Panic Alerts
+-- ================================================================
+
+alter table public.households
+  add column if not exists latitude double precision,
+  add column if not exists longitude double precision,
+  add column if not exists geofence_radius_meters integer not null default 150;
+
+alter table public.chores
+  add column if not exists submission_lat double precision,
+  add column if not exists submission_lng double precision,
+  add column if not exists is_within_geofence boolean;
+
+create or replace function public.enforce_chore_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+begin
+  new.updated_at := timezone('utc'::text, now());
+
+  if new.household_id is distinct from old.household_id then
+    raise exception 'Chore household cannot be changed.';
+  end if;
+
+  if new.proof_image_url is null or trim(new.proof_image_url) = '' then
+    new.proof_image_url := null;
+    new.proof_uploaded_at := null;
+    new.proof_expires_at := null;
+    new.submission_lat := null;
+    new.submission_lng := null;
+    new.is_within_geofence := null;
+  elsif new.proof_image_url is distinct from old.proof_image_url then
+    new.proof_uploaded_at := timezone('utc'::text, now());
+    new.proof_expires_at := timezone('utc'::text, now()) + interval '3 hours';
+  end if;
+
+  if auth.uid() is not null then
+    v_role := public.get_my_role();
+    if v_role is distinct from 'parent' then
+      if new.title is distinct from old.title
+        or new.description is distinct from old.description
+        or new.assigned_child_id is distinct from old.assigned_child_id
+        or new.scheduled_at is distinct from old.scheduled_at
+        or new.lock_at is distinct from old.lock_at
+        or new.lock_mode is distinct from old.lock_mode
+        or new.rejection_reason is distinct from old.rejection_reason
+        or new.created_at is distinct from old.created_at
+      then
+        raise exception 'Only parents and co-parents can edit chore details.';
+      end if;
+    end if;
+  end if;
+
+  if new.status = 'rejected' then
+    new.rejection_reason := nullif(left(trim(coalesce(new.rejection_reason, '')), 200), '');
+  elsif new.status in ('approved', 'awaiting_approval') then
+    new.rejection_reason := null;
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.get_my_household()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_household_id uuid;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  select role, household_id
+    into v_role, v_household_id
+    from public.profiles
+    where id = v_uid;
+
+  if v_household_id is null then
+    return null;
+  end if;
+
+  select *
+    into v_household
+    from public.households
+    where id = v_household_id;
+
+  if not found then
+    return null;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'name', v_household.name,
+    'pairing_pin', case when v_role = 'parent' then v_household.pairing_pin else null end,
+    'pin_expires_at', case when v_role = 'parent' then v_household.pin_expires_at else null end,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
+    'created_at', v_household.created_at,
+    'server_now', now()
+  );
+end;
+$$;
+
+create or replace function public.update_household_location(
+  p_latitude double precision,
+  p_longitude double precision,
+  p_radius_meters integer default 150
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_household_id uuid;
+  v_radius integer;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  select role, household_id
+    into v_role, v_household_id
+    from public.profiles
+    where id = v_uid;
+
+  if v_role is distinct from 'parent' then
+    raise exception 'Only parent accounts can update household location.';
+  end if;
+
+  if v_household_id is null then
+    raise exception 'No household is linked to your profile.';
+  end if;
+
+  if p_latitude is null or p_latitude < -90 or p_latitude > 90
+    or p_longitude is null or p_longitude < -180 or p_longitude > 180 then
+    raise exception 'Invalid coordinates.';
+  end if;
+
+  v_radius := greatest(50, least(2000, coalesce(p_radius_meters, 150)));
+
+  update public.households
+    set latitude = p_latitude,
+        longitude = p_longitude,
+        geofence_radius_meters = v_radius
+    where id = v_household_id
+    returning * into v_household;
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'name', v_household.name,
+    'pairing_pin', v_household.pairing_pin,
+    'pin_expires_at', v_household.pin_expires_at,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
+    'created_at', v_household.created_at,
+    'server_now', now()
+  );
+end;
+$$;
+
+revoke all on function public.update_household_location(double precision, double precision, integer) from public;
+grant execute on function public.update_household_location(double precision, double precision, integer) to authenticated;
+
+create table if not exists public.panic_alerts (
+    id uuid primary key default uuid_generate_v4(),
+    household_id uuid not null references public.households(id) on delete cascade,
+    child_id uuid not null references public.profiles(id) on delete cascade,
+    child_name text not null,
+    dialed_number text not null,
+    latitude double precision,
+    longitude double precision,
+    accuracy_meters double precision,
+    acknowledged_at timestamp with time zone,
+    created_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+
+create index if not exists idx_panic_alerts_household_created
+  on public.panic_alerts (household_id, created_at desc);
+
+alter table public.panic_alerts enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'panic_alerts'
+  ) then
+    alter publication supabase_realtime add table public.panic_alerts;
+  end if;
+end $$;
+
+drop policy if exists "Allow household member to insert own panic alert" on public.panic_alerts;
+create policy "Allow household member to insert own panic alert"
+  on public.panic_alerts for insert
+  to authenticated
+  with check (
+    child_id = auth.uid()
+    and household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow household members to read panic alerts" on public.panic_alerts;
+create policy "Allow household members to read panic alerts"
+  on public.panic_alerts for select
+  to authenticated
+  using (
+    household_id is not null
+    and household_id = public.get_my_household_id()
+  );
+
+drop policy if exists "Allow household parent to acknowledge panic alerts" on public.panic_alerts;
+create policy "Allow household parent to acknowledge panic alerts"
+  on public.panic_alerts for update
+  to authenticated
+  using (
+    public.get_my_role() = 'parent'
+    and household_id = public.get_my_household_id()
+  )
+  with check (
+    public.get_my_role() = 'parent'
+    and household_id = public.get_my_household_id()
+  );

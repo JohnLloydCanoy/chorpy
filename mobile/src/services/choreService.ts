@@ -80,12 +80,19 @@ export const choreService = {
     return data as Chore;
   },
 
-  // Submit proof photo path and update status to 'awaiting_approval'
-  async submitChoreProof(choreId: string, proofImageUrl: string): Promise<Chore> {
+  // Submit proof photo path and optional GPS geofence check-in, updating status to 'awaiting_approval'
+  async submitChoreProof(
+    choreId: string,
+    proofImageUrl: string,
+    geo?: { lat: number; lng: number; isWithinGeofence: boolean | null } | null
+  ): Promise<Chore> {
     const { data, error } = await supabase
       .from('chores')
       .update({
         proof_image_url: proofImageUrl,
+        submission_lat: geo?.lat ?? null,
+        submission_lng: geo?.lng ?? null,
+        is_within_geofence: geo?.isWithinGeofence ?? null,
         status: 'awaiting_approval' as ChoreStatus,
         updated_at: new Date().toISOString(),
       })

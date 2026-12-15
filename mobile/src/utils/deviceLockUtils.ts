@@ -1,3 +1,4 @@
+import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { Chore } from '../types';
 
@@ -8,6 +9,10 @@ export interface DerivedChildChoreLockInfo {
 }
 
 export function getDefaultChildDeviceName(): string {
+  const hardwareName = [Device.manufacturer, Device.modelName].filter(Boolean).join(' ').trim();
+  if (hardwareName) return hardwareName;
+  const deviceLabel = Device.deviceName?.trim();
+  if (deviceLabel) return deviceLabel;
   if (Platform.OS === 'android') return 'Android Child Device';
   if (Platform.OS === 'ios') return 'iOS Child Device';
   return 'Child Device';
