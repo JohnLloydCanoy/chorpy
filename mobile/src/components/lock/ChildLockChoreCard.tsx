@@ -51,6 +51,10 @@ export const ChildLockChoreCard = React.memo(function ChildLockChoreCard({
 
   const statusText = isPendingSync ? 'Uploading' : STATUS_LABELS[chore.status];
   const timingLabel = formatCompactChoreTiming(chore);
+  const rejectionNote =
+    chore.status === 'rejected' && chore.rejection_reason?.trim()
+      ? chore.rejection_reason.trim()
+      : null;
 
   return (
     <View style={styles.rowSlot}>
@@ -67,9 +71,11 @@ export const ChildLockChoreCard = React.memo(function ChildLockChoreCard({
           <Text style={styles.title} numberOfLines={1}>
             {chore.title}
           </Text>
-          <Text style={styles.timing} numberOfLines={1}>
+          <Text style={rejectionNote ? styles.rejectionNote : styles.timing} numberOfLines={1}>
             {chore.status === 'awaiting_approval'
               ? 'Waiting for parent verification'
+              : rejectionNote
+              ? `Parent note: ${rejectionNote}`
               : timingLabel}
           </Text>
           <Text style={styles.actionHint} numberOfLines={1}>
@@ -124,6 +130,11 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.secondary,
     fontSize: typography.fontSizes.xs,
     color: colors.textMuted,
+  },
+  rejectionNote: {
+    fontFamily: typography.fontFamily.secondarySemiBold,
+    fontSize: typography.fontSizes.xs,
+    color: colors.danger,
   },
   actionHint: {
     fontFamily: typography.fontFamily.secondaryMedium,

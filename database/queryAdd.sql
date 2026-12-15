@@ -1213,3 +1213,62 @@ create policy "Allow household parent to insert child screen time limit"
         and p.role = 'child'
     )
   );
+
+
+-- ================================================================
+-- 10. Chore Rejection Reason Column & Guard
+-- ================================================================
+
+alter table public.chores
+  add column if not exists rejection_reason text;
+
+create or replace function public.enforce_chore_update_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+begin
+  new.updated_at := timezone('utc'::text, now());
+
+  if new.household_id is distinct from old.household_id then
+    raise exception 'Chore household cannot be changed.';
+  end if;
+
+  if new.proof_image_url is null or trim(new.proof_image_url) = '' then
+    new.proof_image_url := null;
+    new.proof_uploaded_at := null;
+    new.proof_expires_at := null;
+  elsif new.proof_image_url is distinct from old.proof_image_url then
+    new.proof_uploaded_at := timezone('utc'::text, now());
+    new.proof_expires_at := timezone('utc'::text, now()) + interval '3 hours';
+  end if;
+
+  if auth.uid() is not null then
+    v_role := public.get_my_role();
+    if v_role is distinct from 'parent' then
+      if new.title is distinct from old.title
+        or new.description is distinct from old.description
+        or new.assigned_child_id is distinct from old.assigned_child_id
+        or new.scheduled_at is distinct from old.scheduled_at
+        or new.lock_at is distinct from old.lock_at
+        or new.lock_mode is distinct from old.lock_mode
+        or new.rejection_reason is distinct from old.rejection_reason
+        or new.created_at is distinct from old.created_at
+      then
+        raise exception 'Only parents and co-parents can edit chore details.';
+      end if;
+    end if;
+  end if;
+
+  if new.status = 'rejected' then
+    new.rejection_reason := nullif(left(trim(coalesce(new.rejection_reason, '')), 200), '');
+  elsif new.status in ('approved', 'awaiting_approval') then
+    new.rejection_reason := null;
+  end if;
+
+  return new;
+end;
+$$;

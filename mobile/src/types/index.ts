@@ -50,6 +50,7 @@ export interface Chore {
   proof_image_url: string | null;
   proof_uploaded_at?: string | null;
   proof_expires_at?: string | null;
+  rejection_reason?: string | null;
   scheduled_at: string;
   lock_at: string;
   lock_mode: ChoreLockMode;

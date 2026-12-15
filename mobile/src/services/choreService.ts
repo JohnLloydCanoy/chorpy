@@ -108,6 +108,7 @@ export const choreService = {
       .update({
         status: 'approved' as ChoreStatus,
         proof_image_url: null,
+        rejection_reason: null,
         updated_at: nowIso,
       })
       .eq('id', choreId)
@@ -122,14 +123,20 @@ export const choreService = {
   },
 
   // Parent rejects chore proof, deletes storage proof, and sets status to 'rejected'
-  async rejectChore(choreId: string, proofImageUrl?: string | null): Promise<Chore> {
+  async rejectChore(
+    choreId: string,
+    proofImageUrl?: string | null,
+    rejectionReason?: string | null
+  ): Promise<Chore> {
     await deleteChoreProofPhoto(proofImageUrl);
 
+    const trimmedReason = rejectionReason?.trim().slice(0, 200) || null;
     const { data, error } = await supabase
       .from('chores')
       .update({
         status: 'rejected' as ChoreStatus,
         proof_image_url: null,
+        rejection_reason: trimmedReason,
         updated_at: new Date().toISOString(),
       })
       .eq('id', choreId)

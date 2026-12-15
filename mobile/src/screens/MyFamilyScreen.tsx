@@ -115,8 +115,8 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
   );
 
   const handleRejectChore = useCallback(
-    async (chore: Chore) => {
-      await rejectChoreOptimistic(chore);
+    async (chore: Chore, reason?: string) => {
+      await rejectChoreOptimistic(chore, reason);
     },
     [rejectChoreOptimistic]
   );

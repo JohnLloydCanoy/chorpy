@@ -32,7 +32,7 @@ export interface ChoreFormBodyProps {
   onRetryMembers: () => void;
   onChangeSchedule: (scheduledAt: Date, lockAt: Date, lockMode: ChoreLockMode) => void;
   onApproveChore?: (chore: Chore) => Promise<void>;
-  onRejectChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore, reason?: string) => Promise<void>;
 }
 
 export const ChoreFormBody = React.memo(function ChoreFormBody({

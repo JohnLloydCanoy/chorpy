@@ -128,7 +128,8 @@ export function useChoreProofActions({
       chore: Chore,
       nextStatus: 'approved' | 'rejected',
       fallbackError: string,
-      perform: (target: Chore) => Promise<Chore>
+      perform: (target: Chore) => Promise<Chore>,
+      rejectionReason?: string | null
     ): Promise<Chore> => {
       const target = choresRef.current.find((c) => c.id === chore.id) ?? chore;
       const previousSnapshot = choresRef.current.find((c) => c.id === chore.id) ?? null;
@@ -143,6 +144,10 @@ export function useChoreProofActions({
           proof_image_url: null,
           proof_uploaded_at: null,
           proof_expires_at: null,
+          rejection_reason:
+            nextStatus === 'rejected'
+              ? (rejectionReason?.trim().slice(0, 200) || null)
+              : null,
           updated_at: updatedIso,
         };
         setChores((prev) =>
@@ -189,12 +194,13 @@ export function useChoreProofActions({
   );
 
   const rejectChoreOptimistic = useCallback(
-    (chore: Chore) =>
+    (chore: Chore, reason?: string) =>
       runReviewOptimistic(
         chore,
         'rejected',
         'Failed to reject chore proof. Changes were rolled back.',
-        (target) => choreService.rejectChore(target.id, target.proof_image_url)
+        (target) => choreService.rejectChore(target.id, target.proof_image_url, reason),
+        reason
       ),
     [runReviewOptimistic]
   );

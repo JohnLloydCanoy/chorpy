@@ -100,8 +100,8 @@ export default function HomeScreen({ role }: HomeScreenProps) {
   );
 
   const handleRejectChore = useCallback(
-    async (chore: Chore) => {
-      await rejectChoreOptimistic(chore);
+    async (chore: Chore, reason?: string) => {
+      await rejectChoreOptimistic(chore, reason);
     },
     [rejectChoreOptimistic]
   );

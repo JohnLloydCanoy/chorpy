@@ -76,6 +76,7 @@ create table if not exists public.chores (
     proof_image_url text,
     proof_uploaded_at timestamp with time zone,
     proof_expires_at timestamp with time zone,
+    rejection_reason text,
     scheduled_at timestamp with time zone default timezone('utc'::text, now()) not null,
     lock_at timestamp with time zone default timezone('utc'::text, now()) not null,
     lock_mode text default 'immediate' not null,
@@ -276,11 +277,18 @@ begin
         or new.scheduled_at is distinct from old.scheduled_at
         or new.lock_at is distinct from old.lock_at
         or new.lock_mode is distinct from old.lock_mode
+        or new.rejection_reason is distinct from old.rejection_reason
         or new.created_at is distinct from old.created_at
       then
         raise exception 'Only parents and co-parents can edit chore details.';
       end if;
     end if;
+  end if;
+
+  if new.status = 'rejected' then
+    new.rejection_reason := nullif(left(trim(coalesce(new.rejection_reason, '')), 200), '');
+  elsif new.status in ('approved', 'awaiting_approval') then
+    new.rejection_reason := null;
   end if;
 
   return new;

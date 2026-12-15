@@ -10,7 +10,7 @@ interface UseChoreSheetProofHandlersParams {
   setSubmitError: Dispatch<SetStateAction<string | null>>;
   onSubmitProof?: (params: SubmitChoreProofParams) => Promise<void>;
   onApproveChore?: (chore: Chore) => Promise<void>;
-  onRejectChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore, reason?: string) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -61,14 +61,18 @@ export function useChoreSheetProofHandlers({
   }, [chore, householdId, onCancel, onSubmitProof, pendingProof, role, setSubmitError, setSubmitting]);
 
   const handleReviewChore = useCallback(
-    async (action: 'approve' | 'reject', targetChore: Chore) => {
+    async (action: 'approve' | 'reject', targetChore: Chore, reason?: string) => {
       if (role !== 'parent') return;
-      const handler = action === 'approve' ? onApproveChore : onRejectChore;
-      if (!handler) return;
+      if (action === 'approve' && !onApproveChore) return;
+      if (action === 'reject' && !onRejectChore) return;
       setReviewError(null);
       setReviewLoading(action);
       try {
-        await handler(targetChore);
+        if (action === 'approve' && onApproveChore) {
+          await onApproveChore(targetChore);
+        } else if (action === 'reject' && onRejectChore) {
+          await onRejectChore(targetChore, reason);
+        }
         onCancel();
       } catch (err: unknown) {
         const fallback =
@@ -84,7 +88,10 @@ export function useChoreSheetProofHandlers({
   );
 
   const handleApproveChore = useCallback((target: Chore) => handleReviewChore('approve', target), [handleReviewChore]);
-  const handleRejectChore = useCallback((target: Chore) => handleReviewChore('reject', target), [handleReviewChore]);
+  const handleRejectChore = useCallback(
+    (target: Chore, reason?: string) => handleReviewChore('reject', target, reason),
+    [handleReviewChore]
+  );
 
   return {
     pendingProof,

@@ -34,7 +34,7 @@ export interface AddChoreFormProps {
   onUpdateChore?: (params: UpdateChoreParams) => Promise<void>;
   onSubmitProof?: (params: SubmitChoreProofParams) => Promise<void>;
   onApproveChore?: (chore: Chore) => Promise<void>;
-  onRejectChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore, reason?: string) => Promise<void>;
   onCancel: () => void;
 }
 
