@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -47,7 +50,7 @@ internal class ChorpyLockOverlayView(
     content.addView(choreCard, fullWidthParams(dp(20)))
 
     content.addView(
-      makeButton("Open Chorpy to Complete Chores", "#0284C7", null, onOpenApp),
+      makeButton("Open Chorpy to Complete Chores", "#1B365D", null, onOpenApp),
       fullWidthParams(dp(24))
     )
     content.addView(makeText("Emergency SOS Access", 13f, "#94A3B8", false, dp(10)))
@@ -79,8 +82,43 @@ internal class ChorpyLockOverlayView(
     }
   }
 
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    applyImmersiveSticky()
+  }
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (hasWindowFocus) {
+      applyImmersiveSticky()
+    }
+  }
+
+  fun applyImmersiveSticky() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      windowInsetsController?.apply {
+        systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+      }
+    } else {
+      @Suppress("DEPRECATION")
+      systemUiVisibility = (
+        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+          or View.SYSTEM_UI_FLAG_FULLSCREEN
+          or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+          or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+          or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+          or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+      )
+    }
+  }
+
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+    if (
+      event.keyCode == KeyEvent.KEYCODE_BACK ||
+      event.keyCode == KeyEvent.KEYCODE_ESCAPE ||
+      event.keyCode == KeyEvent.KEYCODE_APP_SWITCH
+    ) {
       return true
     }
     return super.dispatchKeyEvent(event)

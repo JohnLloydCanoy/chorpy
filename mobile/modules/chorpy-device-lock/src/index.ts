@@ -11,6 +11,17 @@ export interface ChorpyDeviceLockConfig {
   overrideUntilEpochMs: number;
 }
 
+export interface NativeAppUsageItem {
+  packageName: string;
+  label: string;
+  minutes: number;
+}
+
+export interface NativeAppUsageStats {
+  totalMinutes: number;
+  apps: NativeAppUsageItem[];
+}
+
 export interface ChorpyDeviceLockBridge {
   readonly isAvailable: boolean;
   canDrawOverlays: () => boolean;
@@ -18,6 +29,7 @@ export interface ChorpyDeviceLockBridge {
   syncLockConfig: (config: ChorpyDeviceLockConfig) => void;
   setMainActivityVisible: (visible: boolean) => void;
   launchEmergencyDialer: (phoneNumber: string) => boolean;
+  getTodayAppUsageStats: () => NativeAppUsageStats | null;
 }
 
 interface NativeChorpyDeviceLockModule {
@@ -26,6 +38,7 @@ interface NativeChorpyDeviceLockModule {
   syncLockConfig: (config: ChorpyDeviceLockConfig) => void;
   setMainActivityVisible: (visible: boolean) => void;
   launchEmergencyDialer: (phoneNumber: string) => boolean;
+  getTodayAppUsageStats?: () => NativeAppUsageStats | null;
 }
 
 function getNativeModule(): NativeChorpyDeviceLockModule | null {
@@ -80,6 +93,22 @@ export const ChorpyDeviceLock: ChorpyDeviceLockBridge = {
       return Boolean(nativeMod.launchEmergencyDialer(phoneNumber));
     } catch {
       return false;
+    }
+  },
+
+  getTodayAppUsageStats(): NativeAppUsageStats | null {
+    if (!nativeMod || typeof nativeMod.getTodayAppUsageStats !== 'function') {
+      return null;
+    }
+    try {
+      const result = nativeMod.getTodayAppUsageStats();
+      if (!result || typeof result !== 'object') return null;
+      return {
+        totalMinutes: typeof result.totalMinutes === 'number' ? result.totalMinutes : 0,
+        apps: Array.isArray(result.apps) ? result.apps : [],
+      };
+    } catch {
+      return null;
     }
   },
 };

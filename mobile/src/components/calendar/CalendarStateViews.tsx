@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { UserRole } from '../../types';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 
 interface CalendarBannersProps {
   isPartial: boolean;
@@ -113,7 +114,7 @@ export const CalendarEmptyState = React.memo(function CalendarEmptyState({
 }: CalendarEmptyStateProps) {
   const emptyBody = !hasHousehold
     ? 'No household is linked yet. Join or create a family circle in Settings first.'
-    : role === 'parent'
+    : isParentOrCoParent(role)
     ? 'Chirp! Add your first household chore to see it scheduled across Day, Week, and Month views.'
     : 'You have no scheduled chores right now. Check back soon.';
 
@@ -134,7 +135,7 @@ export const CalendarEmptyState = React.memo(function CalendarEmptyState({
       ) : null}
       <Text style={styles.stateTitle}>No Scheduled Chores Yet</Text>
       <Text style={styles.stateBody}>{emptyBody}</Text>
-      {role === 'parent' && hasHousehold && onOpenAddChore ? (
+      {isParentOrCoParent(role) && hasHousehold && onOpenAddChore ? (
         <TouchableOpacity
           style={styles.primaryAction}
           onPress={onOpenAddChore}

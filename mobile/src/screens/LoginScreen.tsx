@@ -4,6 +4,7 @@ import { authService } from '../services/authService';
 import { validateEmail } from '../utils/validation';
 import { DeveloperQuickPreview } from '../components/DeveloperQuickPreview';
 import { Button } from '../components/Button';
+import { ChorpyCrest } from '../components/common/ChorpyCrest';
 import { colors, spacing, borderRadius, typography } from '../theme';
 
 const whiteBgAsset = require('../../assets/White-Background-Assets.png');
@@ -59,7 +60,9 @@ export default function LoginScreen({ onNavigateToSignUp, onDemoLogin }: LoginSc
         resizeMode="cover"
       />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.mascot}>🐦</Text>
+        <View style={styles.mascotWrap}>
+          <ChorpyCrest size={60} />
+        </View>
         <Text style={styles.title}>Welcome to Chorpy</Text>
         <Text style={styles.subtitle}>Sign in to access your household dashboard</Text>
 
@@ -111,7 +114,7 @@ export default function LoginScreen({ onNavigateToSignUp, onDemoLogin }: LoginSc
 
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>{"Don't have an account? "}</Text>
-            <TouchableOpacity onPress={onNavigateToSignUp} disabled={loading} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity style={styles.linkTouch} onPress={onNavigateToSignUp} disabled={loading}>
               <Text style={styles.signUpLink}>Sign up Here</Text>
             </TouchableOpacity>
           </View>
@@ -139,7 +142,7 @@ const styles = StyleSheet.create({
     height: '116%',
   },
   container: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: 'transparent', flexGrow: 1, justifyContent: 'center' },
-  mascot: { fontSize: 48, textAlign: 'center', marginBottom: spacing.xs },
+  mascotWrap: { alignItems: 'center', marginBottom: spacing.xs },
   title: { fontSize: typography.fontSizes.xxl, fontFamily: typography.fontFamily.mainBold, color: colors.primary, textAlign: 'center', marginBottom: spacing.xs },
   subtitle: { fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary, color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.lg },
   form: { backgroundColor: colors.surface, padding: spacing.lg, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border },
@@ -150,7 +153,8 @@ const styles = StyleSheet.create({
   inputError: { borderColor: colors.danger, marginBottom: spacing.xs },
   fieldError: { color: colors.danger, fontSize: typography.fontSizes.xs, fontFamily: typography.fontFamily.secondaryMedium, marginBottom: spacing.md },
   primaryBtn: { marginTop: spacing.xs },
-  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.lg, minHeight: 32 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.lg, minHeight: 48 },
+  linkTouch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xs },
   footerText: { color: colors.textSecondary, fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondary },
   signUpLink: { color: colors.primary, fontSize: typography.fontSizes.sm, fontFamily: typography.fontFamily.secondaryBold },
 });

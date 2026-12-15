@@ -80,12 +80,19 @@ export const choreService = {
     return data as Chore;
   },
 
-  // Submit proof photo path and update status to 'awaiting_approval'
-  async submitChoreProof(choreId: string, proofImageUrl: string): Promise<Chore> {
+  // Submit proof photo path and optional GPS geofence check-in, updating status to 'awaiting_approval'
+  async submitChoreProof(
+    choreId: string,
+    proofImageUrl: string,
+    geo?: { lat: number; lng: number; isWithinGeofence: boolean | null } | null
+  ): Promise<Chore> {
     const { data, error } = await supabase
       .from('chores')
       .update({
         proof_image_url: proofImageUrl,
+        submission_lat: geo?.lat ?? null,
+        submission_lng: geo?.lng ?? null,
+        is_within_geofence: geo?.isWithinGeofence ?? null,
         status: 'awaiting_approval' as ChoreStatus,
         updated_at: new Date().toISOString(),
       })
@@ -97,10 +104,9 @@ export const choreService = {
     return data as Chore;
   },
 
-  // Parent approves chore, deletes storage proof, and unlocks child devices if no active chores remain
+  // Parent approves chore and deletes storage proof; child devices unlock atomically via DB trigger
   async approveChore(
     choreId: string,
-    assignedChildId?: string,
     proofImageUrl?: string | null
   ): Promise<Chore> {
     const nowIso = new Date().toISOString();
@@ -109,6 +115,7 @@ export const choreService = {
       .update({
         status: 'approved' as ChoreStatus,
         proof_image_url: null,
+        rejection_reason: null,
         updated_at: nowIso,
       })
       .eq('id', choreId)
@@ -119,40 +126,24 @@ export const choreService = {
 
     await deleteChoreProofPhoto(proofImageUrl);
 
-    if (assignedChildId) {
-      const { count, error: countError } = await supabase
-        .from('chores')
-        .select('id', { count: 'exact', head: true })
-        .eq('assigned_child_id', assignedChildId)
-        .in('status', ['pending', 'rejected']);
-
-      if (countError) throw countError;
-
-      if ((count ?? 0) === 0) {
-        const { error: deviceError } = await supabase
-          .from('devices')
-          .update({
-            lock_status: 'unlocked',
-            last_seen: new Date().toISOString(),
-          })
-          .eq('child_id', assignedChildId);
-
-        if (deviceError) throw deviceError;
-      }
-    }
-
     return data as Chore;
   },
 
   // Parent rejects chore proof, deletes storage proof, and sets status to 'rejected'
-  async rejectChore(choreId: string, proofImageUrl?: string | null): Promise<Chore> {
+  async rejectChore(
+    choreId: string,
+    proofImageUrl?: string | null,
+    rejectionReason?: string | null
+  ): Promise<Chore> {
     await deleteChoreProofPhoto(proofImageUrl);
 
+    const trimmedReason = rejectionReason?.trim().slice(0, 200) || null;
     const { data, error } = await supabase
       .from('chores')
       .update({
         status: 'rejected' as ChoreStatus,
         proof_image_url: null,
+        rejection_reason: trimmedReason,
         updated_at: new Date().toISOString(),
       })
       .eq('id', choreId)
@@ -161,5 +152,17 @@ export const choreService = {
 
     if (error) throw error;
     return data as Chore;
+  },
+
+  // Parent deletes a chore and cleans up any stored proof photo; device unlock runs via DB trigger
+  async deleteChore(choreId: string, proofImageUrl?: string | null): Promise<void> {
+    await deleteChoreProofPhoto(proofImageUrl);
+
+    const { error } = await supabase
+      .from('chores')
+      .delete()
+      .eq('id', choreId);
+
+    if (error) throw error;
   },
 };

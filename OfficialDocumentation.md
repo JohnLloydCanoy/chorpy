@@ -7,7 +7,7 @@
 [![Expo](https://img.shields.io/badge/Expo-SDK_58-000020?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Realtime_Postgres-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Android](https://img.shields.io/badge/Platform-Android_Enforcement-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com/)
-[![Audit Completion](https://img.shields.io/badge/MVP_Implementation-45.00%25_Audited-blue?style=for-the-badge)](#1-system-implementation-audit--feature-completion-percentage-tracker)
+[![Audit Completion](https://img.shields.io/badge/MVP_Implementation-96.70%25_Audited-brightgreen?style=for-the-badge)](#1-system-implementation-audit--feature-completion-percentage-tracker)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
 *This document serves as the single source of truth for the technical specifications, system architecture, database design, functional/non-functional requirements, and development setup for the Chorpy ecosystem.*
@@ -43,17 +43,17 @@
 ## 1. System Implementation Audit & Feature Completion Percentage Tracker
 
 > [!NOTE]
-> **Audit Date:** November 22, 2026  
+> **Audit Date:** December 15, 2026  
 > **Auditor:** Chief of Staff (CoS) Codebase & Specification Audit  
-> **Evaluation Scope:** All 74 mobile client source files (`mobile/src/` and `mobile/App.tsx`), database schemas & migrations (`database/schema.sql`, `database/queryAdd.sql`), configuration manifests (`mobile/app.json`, `mobile/package.json`), and native services against Functional Requirements **FR-1.1 through FR-6.4** and Non-Functional Requirements **NFR-1.1 through NFR-6.3**. See [LackingRequirements.md](file:///LackingRequirements.md) for the complete gap matrix and 9-domain engineering improvement blueprint.
+> **Evaluation Scope:** All 144 mobile client source files (`mobile/src/` and `mobile/App.tsx`), `mobile/modules/chorpy-device-lock/` (10 native Kotlin/config files), `server/`, database schemas & migrations (`database/schema.sql`, `database/queryAdd.sql`), and configuration manifests (`mobile/app.json`, `mobile/package.json`) against Functional Requirements **FR-1.1 through FR-6.4** and Non-Functional Requirements **NFR-1.1 through NFR-6.3**. See [LackingRequirements.md](file:///LackingRequirements.md) for the complete scorecard and remaining `.apk` walkthrough note.
 
 ### 1.1. High-Level Progress Gauge
 
 ```text
-Chorpy MVP Functional Implementation: [█████████░░░░░░░░░░░] 45.00% (Audited: 2026-11-22)
-Previous Audit Baseline (2026-11-13): [███████░░░░░░░░░░░░░] 37.00% (+8.00% Net Gain)
-Scanned Source Files: 74 (73 in mobile/src/ + mobile/App.tsx)
-Status: Phase 1 Auth, Fail-Closed Multi-Tenant RLS, Calendar Scheduling, Chore Sheet & Notification Center Active
+Chorpy MVP Functional Implementation: [███████████████████░] 96.70% (Audited: 2026-12-15)
+Previous Audit Baseline (2026-11-29): [██████████████░░░░░░] 72.85% (+23.85% Net Gain)
+Scanned Source Files: 144 (143 in mobile/src/ + mobile/App.tsx) + 10 native Kotlin/config + server/
+Status: Defense-Ready Software Stack Complete; Physical Android .apk E2E Walkthrough Remaining
 Target Milestone: Academic Capstone Defense MVP
 ```
 
@@ -65,15 +65,15 @@ $$\text{Overall Completion} = \sum (\text{Category Score} \times \text{Weight})$
 
 | Category | Category Weight | Implementation Score | Weighted Contribution | Status |
 | :--- | :---: | :---: | :---: | :---: |
-| **FR-1.x:** Account Onboarding & Role Selection | 15% | **92.0%** | 13.80% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | **62.0%** | 9.30% | `[PARTIALLY IMPLEMENTED]` |
-| **FR-3.x:** Device Permissions & System Handshake | 10% | **0.0%** | 0.00% | `[NOT STARTED]` |
-| **FR-4.x:** Chore Creation & Task Management | 15% | **68.0%** | 10.20% | `[PARTIALLY IMPLEMENTED]` |
-| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | **20.0%** | 3.00% | `[PARTIALLY IMPLEMENTED]` |
-| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | **0.0%** | 0.00% | `[NOT STARTED]` |
-| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | **82.0%** | 8.20% | `[SUBSTANTIALLY IMPLEMENTED]` |
-| **Native Android:** Modules, Config Plugins & Permissions | 10% | **5.0%** | 0.50% | `[IN PROGRESS]` |
-| **TOTAL WEIGHTED COMPLETION** | **100%** | — | **45.00%** | `[IN ACTIVE DEVELOPMENT]` |
+| **FR-1.x:** Account Onboarding & Role Selection | 15% | **99.0%** | 14.85% | `[COMPLETED]` |
+| **FR-2.x:** Family Circle, Multi-Guardian & RBAC | 15% | **97.0%** | 14.55% | `[COMPLETED]` |
+| **FR-3.x:** Device Permissions & System Handshake | 10% | **96.0%** | 9.60% | `[COMPLETED]` |
+| **FR-4.x:** Chore Creation & Task Management | 15% | **98.0%** | 14.70% | `[COMPLETED]` |
+| **FR-5.x:** Hardware Enforcement & Verification Release | 15% | **96.0%** | 14.40% | `[COMPLETED]` |
+| **FR-6.x:** Geolocation, Geofencing & Life-Safety SOS | 10% | **95.0%** | 9.50% | `[COMPLETED]` |
+| **Database & RLS:** Schema, Triggers, Publications & Storage | 10% | **99.0%** | 9.90% | `[COMPLETED]` |
+| **Native Android:** Modules, Config Plugins & Permissions | 10% | **92.0%** | 9.20% | `[SUBSTANTIALLY IMPLEMENTED]` |
+| **TOTAL WEIGHTED COMPLETION** | **100%** | — | **96.70%** | `[DEFENSE-READY / APK PENDING]` |
 
 ---
 
@@ -893,19 +893,19 @@ When conducting a live demonstration before panel evaluators, follow this sequen
 
 - **Framework:** [React Native](https://reactnative.dev/) (`0.88.0`) with [Expo](https://expo.dev/) SDK 58 (`~58.0.17`, Continuous Native Generation + Expo Go / Dev Client)
 - **Language:** [TypeScript](https://www.typescriptlang.org/) (`~6.0.3`, strict mode)
-- **Backend / BaaS:** [Supabase](https://supabase.com/)
-  - Database: PostgreSQL
-  - Realtime: WebSockets (`@supabase/supabase-js`)
-  - Storage: Supabase Storage S3-compatible Buckets *(planned for `chore-proofs`)*
-  - Authentication: Supabase Auth (JWT + `AsyncStorage` session persistence)
-- **Native Android API:** Android `SYSTEM_ALERT_WINDOW` API *(planned via Expo Config Plugin)*
+- **Backend / BaaS:** [Supabase](https://supabase.com/) + Express/TypeScript Worker (`server/`)
+  - Database: PostgreSQL (100% RLS, `pg_cron`, merit & audit triggers)
+  - Realtime: WebSockets (`@supabase/supabase-js` with direct delta merging)
+  - Storage: Private Supabase Storage bucket `chore-proofs` (3-hour TTL + S3 reaper)
+  - Authentication: Supabase Auth (JWT + `expo-secure-store` chunked adapter on native)
+- **Native Android API:** Custom local Expo module [`mobile/modules/chorpy-device-lock/`](file:///mobile/modules/chorpy-device-lock/) (`SYSTEM_ALERT_WINDOW`, `SCHEDULE_EXACT_ALARM`, `PACKAGE_USAGE_STATS`, `EncryptedSharedPreferences`, `BOOT_COMPLETED`)
 - **Styling & UI:** React Native `StyleSheet` architecture with centralized design tokens in [`mobile/src/theme/index.ts`](file:///mobile/src/theme/index.ts), `react-native-svg`, and Google Fonts (`Fredoka` & `Poppins`)
 
 ---
 
 ## 16. Installed Dependencies & Packages
 
-The mobile application ([`mobile/package.json`](file:///mobile/package.json)) currently includes the following packages, with [`mobile/app.json`](file:///mobile/app.json) registering the `"expo-font"`, `"@react-native-community/datetimepicker"`, and `"expo-splash-screen"` Expo config plugins:
+The mobile application ([`mobile/package.json`](file:///mobile/package.json)) includes the following packages, with [`mobile/app.json`](file:///mobile/app.json) registering `"expo-font"`, `"@react-native-community/datetimepicker"`, `"expo-status-bar"`, `"expo-splash-screen"`, `"expo-screen-time"`, `"expo-image-picker"`, `"expo-secure-store"`, `"expo-location"`, `"expo-camera"`, `"expo-media-library"`, and `"expo-notifications"` Expo config plugins:
 
 ### 16.1. Production Dependencies
 
@@ -914,17 +914,31 @@ The mobile application ([`mobile/package.json`](file:///mobile/package.json)) cu
 | [`@expo-google-fonts/fredoka`](https://github.com/expo/google-fonts) | `^0.4.1` | Primary rounded display typography (`Fredoka` Regular, SemiBold, Bold). |
 | [`@expo-google-fonts/poppins`](https://github.com/expo/google-fonts) | `^0.4.1` | Secondary body and label typography (`Poppins` Regular, Medium, SemiBold, Bold). |
 | [`@expo/metro-runtime`](https://docs.expo.dev/) | `~58.0.15` | Expo Metro web/native runtime support. |
-| [`@react-native-async-storage/async-storage`](https://react-native-async-storage.github.io/async-storage/) | `2.2.0` | Persistent on-device key-value store for Supabase Auth session tokens and per-user notification seen timestamps. |
+| [`@react-native-async-storage/async-storage`](https://react-native-async-storage.github.io/async-storage/) | `2.2.0` | On-device persistence for lock cache, notification state, and offline SOS panic queue. |
 | [`@react-native-community/datetimepicker`](https://github.com/react-native-datetimepicker/datetimepicker) | `9.2.1` | Native Android/iOS spinner date and time picker used by `DobWheelPicker` and `DateTimeFieldPicker`. |
+| [`@react-native-community/netinfo`](https://github.com/react-native-netinfo/react-native-netinfo) | `12.0.1` | Network-reconnect auto-sync listener for child lock state and offline SOS queue flushing. |
 | [`@supabase/supabase-js`](https://supabase.com/docs/reference/javascript) | `^2.118.0` | Official client SDK for PostgreSQL queries, Supabase Auth, Realtime WebSockets, and Storage. |
 | [`expo`](https://docs.expo.dev/) | `~58.0.17` | Managed React Native mobile platform and CNG build toolchain. |
+| [`expo-camera`](https://docs.expo.dev/versions/latest/sdk/camera/) | `~58.0.15` | Embedded chore-proof camera viewfinder (`ChoreProofCameraModal`) and family invite QR scanning. |
+| [`expo-crypto`](https://docs.expo.dev/versions/latest/sdk/crypto/) | `~58.0.9` | CSPRNG salts and SHA-256 hashing for Guardian Override PIN verification. |
+| [`expo-device`](https://docs.expo.dev/versions/latest/sdk/device/) | `~58.0.5` | Child device hardware model and manufacturer identification. |
 | [`expo-font`](https://docs.expo.dev/versions/latest/sdk/font/) | `~58.0.11` | Custom font loading (`useFonts` in `App.tsx`) and CNG plugin. |
-| [`expo-splash-screen`](https://docs.expo.dev/versions/latest/sdk/splash-screen/) | `~58.0.14` | Native splash screen lifecycle controller (`SplashScreen.preventAutoHideAsync` / `hideAsync` in `App.tsx`) and CNG config plugin. |
+| [`expo-image-manipulator`](https://docs.expo.dev/versions/latest/sdk/imagemanipulator/) | `~58.0.16` | Deterministic photo proof resizing (`<= 1080x1920`, `<= 1.2 MB`). |
+| [`expo-image-picker`](https://docs.expo.dev/versions/latest/sdk/imagepicker/) | `~58.0.10` | Image media utilities and fallback compatibility. |
+| [`expo-location`](https://docs.expo.dev/versions/latest/sdk/location/) | `~58.0.24` | GPS sampling for Emergency SOS panic alerts and Haversine geofence verification. |
+| [`expo-media-library`](https://docs.expo.dev/versions/latest/sdk/media-library/) | `~58.0.15` | Photo & media storage permission handshake (`useChildPermissionsGate`). |
+| [`expo-notifications`](https://docs.expo.dev/versions/latest/sdk/notifications/) | `~58.1.11` | Expo push token registration and background alert delivery. |
+| [`expo-screen-time`](https://github.com/expo/expo) | `^0.4.0` | Cross-platform screen time permission orchestration and monitoring bridge. |
+| [`expo-secure-store`](https://docs.expo.dev/versions/latest/sdk/securestore/) | `~58.0.4` | Encrypted native storage for Supabase Auth JWTs and Guardian Override PIN records. |
+| [`expo-splash-screen`](https://docs.expo.dev/versions/latest/sdk/splash-screen/) | `~58.0.14` | Native splash screen lifecycle controller (`SplashScreen.preventAutoHideAsync` / `hideAsync` in `App.tsx`). |
 | [`expo-status-bar`](https://docs.expo.dev/versions/latest/sdk/status-bar/) | `~58.0.4` | System status bar theme and appearance manager. |
+| [`jest`](https://jestjs.io/) / [`jest-expo`](https://docs.expo.dev/develop/unit-testing/) | `~30.5.2` / `~58.0.16` | Automated unit test runner (`11/11` suites, `40/40` tests passing). |
+| [`qrcode`](https://www.npmjs.com/package/qrcode) | `^1.5.4` | QR matrix generation for family circle invite codes (`QrCodeSvg.tsx`). |
 | [`react`](https://react.dev/) / [`react-dom`](https://react.dev/) | `19.3.0` | Core React rendering engine across native and web targets. |
 | [`react-native`](https://reactnative.dev/) | `0.88.0` | Core cross-platform native mobile UI framework and device bridge. |
 | [`react-native-big-calendar`](https://github.com/acro5piano/react-native-big-calendar) | `^4.19.0` | Day, Week, and Month calendar grid primitives consumed by `CalendarGridSurface.tsx` and `calendarUtils.ts`. |
-| [`react-native-svg`](https://github.com/software-mansion/react-native-svg) | `15.16.0` | Vector graphics rendering support for React Native. |
+| [`react-native-safe-area-context`](https://github.com/th3rdwave/react-native-safe-area-context) | `~5.11.1` | Safe-area insets across notched Android/iOS devices and modals. |
+| [`react-native-svg`](https://github.com/software-mansion/react-native-svg) | `15.16.0` | Vector graphics rendering support for `ChorpyCrest`, `QrCodeSvg`, and `ScreenTimePieChart`. |
 | [`react-native-url-polyfill`](https://github.com/charpeni/react-native-url-polyfill) | `^4.0.0` | WHATWG URL standard polyfill required for Supabase Realtime WebSocket connections in React Native. |
 | [`react-native-web`](https://necolas.github.io/react-native-web/) | `^0.21.4` | Web compatibility layer for running Chorpy in browser targets. |
 
@@ -932,6 +946,8 @@ The mobile application ([`mobile/package.json`](file:///mobile/package.json)) cu
 
 | Package | Version | Purpose |
 | :--- | :--- | :--- |
+| [`@types/jest`](https://www.npmjs.com/package/@types/jest) | `30.0.0` | TypeScript definitions for Jest unit test suites. |
+| [`@types/qrcode`](https://www.npmjs.com/package/@types/qrcode) | `^1.5.6` | TypeScript definitions for `qrcode`. |
 | [`@types/react`](https://www.npmjs.com/package/@types/react) | `~19.3.0` | Type declarations for React 19 components and hooks. |
 | [`eslint`](https://eslint.org/) | `^9.0.0` | Static code linting engine (`npx expo lint`). |
 | [`eslint-config-expo`](https://docs.expo.dev/guides/using-eslint/) | `~58.0.4` | Official Expo SDK 58 ESLint preset. |

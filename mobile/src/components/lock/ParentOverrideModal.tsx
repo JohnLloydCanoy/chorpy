@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  getGuardianOverrideLockoutStatus,
   grantTemporaryOverride,
-  hasGuardianOverridePin,
+  GuardianPinLockoutError,
+  syncGuardianOverridePinFromCloud,
   verifyGuardianOverridePin,
 } from '../../services/guardianOverrideService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
@@ -41,6 +43,15 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
   const [hasPinConfigured, setHasPinConfigured] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
+
+  useEffect(() => {
+    if (lockoutRemainingSec <= 0) return;
+    const id = setInterval(() => {
+      setLockoutRemainingSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [lockoutRemainingSec]);
 
   useEffect(() => {
     if (!visible) return;
@@ -59,8 +70,17 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
 
       setCheckingPin(true);
       try {
-        const configured = await hasGuardianOverridePin(householdId);
-        if (active) setHasPinConfigured(configured);
+        const [configured, lockout] = await Promise.all([
+          syncGuardianOverridePinFromCloud(householdId),
+          getGuardianOverrideLockoutStatus(householdId),
+        ]);
+        if (active) {
+          setHasPinConfigured(configured);
+          setLockoutRemainingSec(lockout.isLockedOut ? lockout.remainingSeconds : 0);
+          if (lockout.isLockedOut) {
+            setErrorText(`Too many failed PIN attempts. Try again in ${lockout.remainingSeconds} seconds.`);
+          }
+        }
       } catch {
         if (active) setHasPinConfigured(false);
       } finally {
@@ -91,6 +111,7 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
   }, []);
 
   const handleVerify = useCallback(async () => {
+    if (lockoutRemainingSec > 0) return;
     if (!householdId) {
       setErrorText('No household is linked to this device.');
       return;
@@ -113,18 +134,28 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
             // Ignore vibration failures on unsupported hardware
           }
         }
-        setErrorText('Incorrect Guardian Override PIN. Please try again.');
+        const status = await getGuardianOverrideLockoutStatus(householdId);
+        const left = Math.max(1, 5 - status.failedAttempts);
+        setErrorText(
+          `Incorrect Guardian Override PIN. (${left} ${left === 1 ? 'attempt' : 'attempts'} left)`
+        );
         return;
       }
+      setLockoutRemainingSec(0);
       const untilMs = await grantTemporaryOverride(householdId, 15);
       onGranted(untilMs);
       onClose();
-    } catch {
-      setErrorText('Unable to verify PIN right now. Please try again.');
+    } catch (err) {
+      if (err instanceof GuardianPinLockoutError) {
+        setLockoutRemainingSec(err.remainingSeconds);
+        setErrorText(err.message);
+      } else {
+        setErrorText('Unable to verify PIN right now. Please try again.');
+      }
     } finally {
       setVerifying(false);
     }
-  }, [householdId, onClose, onGranted, pin]);
+  }, [householdId, lockoutRemainingSec, onClose, onGranted, pin]);
 
   return (
     <Modal
@@ -169,18 +200,25 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
                   keyboardType="number-pad"
                   secureTextEntry
                   maxLength={6}
-                  editable={!verifying}
+                  editable={!verifying && lockoutRemainingSec === 0}
                   accessibilityLabel="Guardian Override PIN input"
                 />
                 {errorText ? (
                   <View style={styles.errorBox} accessibilityLiveRegion="polite">
-                    <Text style={styles.errorText}>{errorText}</Text>
+                    <Text style={styles.errorText}>
+                      {lockoutRemainingSec > 0
+                        ? `Too many failed PIN attempts. Try again in ${lockoutRemainingSec} seconds.`
+                        : errorText}
+                    </Text>
                   </View>
                 ) : null}
                 <TouchableOpacity
-                  style={[styles.primaryButton, verifying && styles.buttonDisabled]}
+                  style={[
+                    styles.primaryButton,
+                    (verifying || lockoutRemainingSec > 0) && styles.buttonDisabled,
+                  ]}
                   onPress={handleVerify}
-                  disabled={verifying}
+                  disabled={verifying || lockoutRemainingSec > 0}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel="Verify Guardian Override PIN and unlock for 15 minutes"
@@ -188,7 +226,11 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
                   {verifying ? (
                     <ActivityIndicator size="small" color={colors.textLight} />
                   ) : (
-                    <Text style={styles.primaryButtonText}>Unlock for 15 Minutes</Text>
+                    <Text style={styles.primaryButtonText}>
+                      {lockoutRemainingSec > 0
+                        ? `Try again in ${lockoutRemainingSec}s`
+                        : 'Unlock for 15 Minutes'}
+                    </Text>
                   )}
                 </TouchableOpacity>
               </>

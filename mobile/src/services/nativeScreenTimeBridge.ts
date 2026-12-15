@@ -8,9 +8,14 @@ import type {
   ScreenTimePermissionResponse,
 } from 'expo-screen-time';
 import { Platform } from 'react-native';
+import { ChorpyDeviceLock } from '../../modules/chorpy-device-lock/src';
 import { UserRole } from '../types';
 import { ScreenTimePermissionState } from '../types/screenTime';
-import { clampScreenTimeMinutes, getLocalIsoDate } from '../utils/screenTimeUtils';
+import {
+  AppUsageEntry,
+  clampScreenTimeMinutes,
+  getLocalIsoDate,
+} from '../utils/screenTimeUtils';
 
 export interface ExpoScreenTimePackage {
   getScreenTimePermissionsAsync: (
@@ -21,8 +26,15 @@ export interface ExpoScreenTimePackage {
   ) => Promise<ScreenTimePermissionResponse>;
   getCapabilities: () => ScreenTimeCapabilities;
   getMonitorEvents: (activityName?: string, limit?: number) => Promise<MonitorEvent[]>;
+  getMonitoredActivities?: () => Promise<string[]>;
   startMonitoring: (config: MonitoringConfiguration) => Promise<void>;
   getEnforcementGaps: (since?: number) => Promise<EnforcementGap[]>;
+}
+
+export interface NativeUsageSnapshot {
+  totalMinutes: number;
+  apps: AppUsageEntry[];
+  source: 'android-usage-stats' | 'monitor-events';
 }
 
 const DAILY_ACTIVITY_NAME = 'chorpy.daily.screen_time';
@@ -64,19 +76,33 @@ export function mapPermissionResponse(
   return { permissionState: 'undetermined', canAskAgain: response.canAskAgain };
 }
 
-export async function readNativeMonitorMinutes(
+export async function readNativeUsageSnapshot(
   mod: ExpoScreenTimePackage,
   summaryDate: string
-): Promise<number> {
+): Promise<NativeUsageSnapshot> {
+  if (Platform.OS === 'android') {
+    const androidStats = ChorpyDeviceLock.getTodayAppUsageStats();
+    if (androidStats) {
+      return {
+        totalMinutes: clampScreenTimeMinutes(androidStats.totalMinutes),
+        apps: androidStats.apps,
+        source: 'android-usage-stats',
+      };
+    }
+  }
+
   try {
-    await mod.startMonitoring({
-      activityName: DAILY_ACTIVITY_NAME,
-      schedule: {
-        intervalStart: { hour: 0, minute: 0 },
-        intervalEnd: { hour: 23, minute: 59 },
-        repeats: true,
-      },
-    });
+    const active = mod.getMonitoredActivities ? await mod.getMonitoredActivities() : [];
+    if (!active.includes(DAILY_ACTIVITY_NAME)) {
+      await mod.startMonitoring({
+        activityName: DAILY_ACTIVITY_NAME,
+        schedule: {
+          intervalStart: { hour: 0, minute: 0 },
+          intervalEnd: { hour: 23, minute: 59 },
+          repeats: true,
+        },
+      });
+    }
   } catch {
     // Monitoring registration is best-effort when no selectionId is attached
   }
@@ -89,8 +115,20 @@ export async function readNativeMonitorMinutes(
     const thresholdHits = todayEvents.filter(
       (ev) => ev.eventType === 'eventDidReachThreshold'
     ).length;
-    return clampScreenTimeMinutes(thresholdHits * 15);
+    return {
+      totalMinutes: clampScreenTimeMinutes(thresholdHits * 15),
+      apps: [],
+      source: 'monitor-events',
+    };
   } catch {
-    return 0;
+    return { totalMinutes: 0, apps: [], source: 'monitor-events' };
   }
+}
+
+export async function readNativeMonitorMinutes(
+  mod: ExpoScreenTimePackage,
+  summaryDate: string
+): Promise<number> {
+  const snapshot = await readNativeUsageSnapshot(mod, summaryDate);
+  return snapshot.totalMinutes;
 }

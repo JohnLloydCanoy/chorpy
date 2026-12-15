@@ -1,7 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
+import { useHouseholdDevices } from '../hooks/useHouseholdDevices';
+import { isGuardianRole, isParentOrCoParent } from '../utils/roleUtils';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
@@ -12,6 +14,7 @@ import { ChoreTable } from '../components/family/ChoreTable';
 import { FamilyMembersList } from '../components/family/FamilyMembersList';
 import { FamilySubNav, FamilySubTab } from '../components/family/FamilySubNav';
 import { InviteFamilyModal } from '../components/family/InviteFamilyModal';
+import { FamilyMapView } from '../components/home/FamilyMapView';
 import { HomeHeaderActions } from '../components/home/HomeHeaderActions';
 
 interface MyFamilyScreenProps {
@@ -22,6 +25,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
   const {
     effectiveRole,
     householdId,
+    householdName,
     hasHousehold,
     userId,
     displayName,
@@ -37,6 +41,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     refetch,
     createChoreOptimistic,
     updateChoreOptimistic,
+    deleteChoreOptimistic,
     submitChoreProofOptimistic,
     approveChoreOptimistic,
     rejectChoreOptimistic,
@@ -49,6 +54,16 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
 
   const [activeTab, setActiveTab] = useState<FamilySubTab>('chores');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+
+  const childIds = useMemo(() => childMembers.map((c) => c.id), [childMembers]);
+  const {
+    devicesByChildId,
+    pendingDeviceIds,
+    deviceError,
+    refetchDevices,
+    toggleDeviceLock,
+  } = useHouseholdDevices(childIds, isGuardianRole(effectiveRole));
 
   const {
     isOpen,
@@ -61,6 +76,11 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     closeSheet,
   } = useChoreSheetState(effectiveRole);
 
+  const handleRefreshFamily = useCallback(() => {
+    void refetchMembers();
+    void refetchDevices();
+  }, [refetchDevices, refetchMembers]);
+
   const handleSelectTab = useCallback(
     (tab: FamilySubTab) => {
       setActiveTab(tab);
@@ -68,9 +88,10 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
       setIsInviteModalOpen(false);
       if (tab === 'family') {
         void refetchMembers();
+        void refetchDevices();
       }
     },
-    [closeSheet, refetchMembers]
+    [closeSheet, refetchDevices, refetchMembers]
   );
 
   const handleOpenInviteModal = useCallback(() => {
@@ -99,6 +120,13 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     [updateChoreOptimistic]
   );
 
+  const handleDeleteChore = useCallback(
+    async (chore: Chore) => {
+      await deleteChoreOptimistic(chore);
+    },
+    [deleteChoreOptimistic]
+  );
+
   const handleSubmitProof = useCallback(
     async (params: SubmitChoreProofParams) => {
       await submitChoreProofOptimistic(params);
@@ -114,8 +142,8 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
   );
 
   const handleRejectChore = useCallback(
-    async (chore: Chore) => {
-      await rejectChoreOptimistic(chore);
+    async (chore: Chore, reason?: string) => {
+      await rejectChoreOptimistic(chore, reason);
     },
     [rejectChoreOptimistic]
   );
@@ -124,7 +152,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     ? memberNameMap[selectedChore.assigned_child_id] || 'Assigned Child'
     : undefined;
 
-  const showParentFab = effectiveRole === 'parent' && !isOpen && !isInviteModalOpen;
+  const showParentFab = isParentOrCoParent(effectiveRole) && !isOpen && !isInviteModalOpen;
 
   return (
     <View style={styles.screenWrapper}>
@@ -132,7 +160,9 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         <View style={styles.header}>
           <View style={styles.headerTextBlock}>
             <Text style={styles.greeting} numberOfLines={1}>Hello, {displayName}!</Text>
-            <Text style={styles.subgreeting} numberOfLines={1}>Canoy Family Circle</Text>
+            <Text style={styles.subgreeting} numberOfLines={1}>
+              {householdName || 'My Family Circle'}
+            </Text>
           </View>
 
           <HomeHeaderActions
@@ -145,6 +175,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
             pendingIds={pendingIds}
             onRetry={refetch}
             onSelectChore={openChore}
+            onPressLocation={() => setMapOpen(true)}
           />
         </View>
 
@@ -153,7 +184,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         {activeTab === 'chores' ? (
           <View style={styles.tableSection}>
             <Text style={styles.sectionTitle}>
-              {effectiveRole === 'parent' ? 'Household Chores' : 'My Chores'}
+              {isGuardianRole(effectiveRole) ? 'Household Chores' : 'My Chores'}
             </Text>
             <ChoreTable
               chores={visibleChores}
@@ -167,7 +198,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
               hasHousehold={hasHousehold}
               onRetry={refetch}
               onDismissMutationError={clearMutationError}
-              onOpenAddChore={effectiveRole === 'parent' ? handleOpenAddButton : undefined}
+              onOpenAddChore={isParentOrCoParent(effectiveRole) ? handleOpenAddButton : undefined}
               onSelectChore={openChore}
             />
           </View>
@@ -180,7 +211,12 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
               error={membersError}
               hasHousehold={hasHousehold}
               currentUserId={userId}
-              onRetry={refetchMembers}
+              devicesByChildId={isGuardianRole(effectiveRole) ? devicesByChildId : undefined}
+              pendingDeviceIds={pendingDeviceIds}
+              deviceError={deviceError}
+              canToggleLock={isGuardianRole(effectiveRole)}
+              onToggleDeviceLock={isGuardianRole(effectiveRole) ? toggleDeviceLock : undefined}
+              onRetry={handleRefreshFamily}
             />
           </View>
         )}
@@ -214,19 +250,30 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         membersLoading={membersLoading}
         membersError={membersError}
         onRetryMembers={refetchMembers}
-        onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
-        onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
+        onSubmitChore={isParentOrCoParent(effectiveRole) ? handleSubmitChore : undefined}
+        onUpdateChore={isParentOrCoParent(effectiveRole) ? handleUpdateChore : undefined}
+        onDeleteChore={isParentOrCoParent(effectiveRole) ? handleDeleteChore : undefined}
         onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
-        onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
-        onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
+        onApproveChore={isGuardianRole(effectiveRole) ? handleApproveChore : undefined}
+        onRejectChore={isGuardianRole(effectiveRole) ? handleRejectChore : undefined}
+        existingChores={visibleChores}
         onCancel={closeSheet}
       />
 
       <InviteFamilyModal
-        visible={effectiveRole === 'parent' && isInviteModalOpen}
+        visible={isParentOrCoParent(effectiveRole) && isInviteModalOpen}
         householdId={householdId}
         role={effectiveRole}
         onClose={handleCloseInviteModal}
+      />
+
+      <FamilyMapView
+        visible={mapOpen}
+        role={effectiveRole}
+        householdId={householdId}
+        chores={notificationChores}
+        memberNameMap={memberNameMap}
+        onClose={() => setMapOpen(false)}
       />
     </View>
   );

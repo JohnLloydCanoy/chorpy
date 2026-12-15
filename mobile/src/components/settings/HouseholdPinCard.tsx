@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { formatCountdown, useHouseholdPin } from '../../hooks/useHouseholdPin';
 import { UserRole } from '../../types';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 
 interface HouseholdPinCardProps {
@@ -59,7 +60,7 @@ export function HouseholdPinCard({ householdId, role }: HouseholdPinCardProps) {
     );
   }
 
-  const isParent = role === 'parent';
+  const isParent = isParentOrCoParent(role);
   const pinDisplay = isRegenerating ? 'Generating...' : hasActivePin ? activeHousehold.pairing_pin : 'Expired';
   const regenerateLabel = hasActivePin ? `Regenerate in ${formatCountdown(remainingSeconds)}` : 'Regenerate PIN';
 

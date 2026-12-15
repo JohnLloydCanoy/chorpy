@@ -12,6 +12,12 @@ export const SCREEN_TIME_PALETTE: readonly string[] = [
   colors.danger,
 ];
 
+export interface AppUsageEntry {
+  packageName?: string;
+  label: string;
+  minutes: number;
+}
+
 export interface PieRingSlice {
   id: string;
   color: string;
@@ -131,6 +137,62 @@ export function normalizeScreenTimeSegments(
     color: item.color ?? SCREEN_TIME_PALETTE[idx % SCREEN_TIME_PALETTE.length],
     percentage: percentages[idx],
   }));
+}
+
+/**
+ * Builds normalized ScreenTimeSegment[] from Chorpy minutes and native per-app OS usage stats.
+ */
+export function buildScreenTimeSegmentsFromUsage(
+  chorpyMinutes: number,
+  monitoredMinutes: number,
+  apps: AppUsageEntry[]
+): ScreenTimeSegment[] {
+  const safeChorpy = clampScreenTimeMinutes(chorpyMinutes);
+  const safeMonitored = clampScreenTimeMinutes(monitoredMinutes);
+  const totalMinutes = clampScreenTimeMinutes(safeChorpy + safeMonitored);
+  if (totalMinutes <= 0) return [];
+
+  const raw: { id: string; label: string; minutes: number }[] = [];
+  if (safeChorpy > 0) {
+    raw.push({ id: 'chorpy-wellbeing', label: 'Chorpy & Wellbeing', minutes: safeChorpy });
+  }
+
+  const validApps = apps
+    .map((app) => ({
+      packageName: app.packageName?.trim() || '',
+      label: app.label.trim() || app.packageName?.trim() || 'App',
+      minutes: clampScreenTimeMinutes(app.minutes),
+    }))
+    .filter((app) => app.minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes);
+
+  if (validApps.length === 0) {
+    if (safeMonitored > 0) {
+      raw.push({ id: 'monitored-apps', label: 'Monitored Apps', minutes: safeMonitored });
+    }
+    return normalizeScreenTimeSegments(raw, totalMinutes);
+  }
+
+  const topApps = validApps.slice(0, 4);
+  let shownMinutes = 0;
+  topApps.forEach((app, index) => {
+    shownMinutes += app.minutes;
+    raw.push({
+      id: app.packageName || `app-${index}`,
+      label: app.label,
+      minutes: app.minutes,
+    });
+  });
+
+  const overflowAppMinutes = validApps
+    .slice(4)
+    .reduce((sum, app) => sum + app.minutes, 0);
+  const unattributedMinutes = Math.max(overflowAppMinutes, safeMonitored - shownMinutes);
+  if (unattributedMinutes > 0) {
+    raw.push({ id: 'other-apps', label: 'Other Apps', minutes: unattributedMinutes });
+  }
+
+  return normalizeScreenTimeSegments(raw, totalMinutes);
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   ScreenTimeTrackingResult,
 } from '../types/screenTime';
 import {
+  buildScreenTimeSegmentsFromUsage,
   clampScreenTimeMinutes,
   getLocalIsoDate,
   normalizeScreenTimeSegments,
@@ -15,7 +16,7 @@ import {
   buildPermissionOptions,
   getOptionalScreenTimeModule,
   mapPermissionResponse,
-  readNativeMonitorMinutes,
+  readNativeUsageSnapshot,
 } from './nativeScreenTimeBridge';
 import {
   clampDailyLimitMinutes,
@@ -36,6 +37,29 @@ function getPlatformValue(): DailyScreenTimeSummary['platform'] {
     return Platform.OS;
   }
   return 'unknown';
+}
+
+const SUMMARY_SELECT =
+  'user_id, household_id, summary_date, total_minutes, daily_limit_minutes, segments, platform, source, updated_at';
+
+function mapSummaryRow(row: Record<string, unknown>): DailyScreenTimeSummary {
+  const totalMinutes = clampScreenTimeMinutes(row.total_minutes);
+  const platform =
+    row.platform === 'ios' || row.platform === 'android' || row.platform === 'web'
+      ? row.platform
+      : 'unknown';
+  return {
+    userId: String(row.user_id),
+    householdId: row.household_id ? String(row.household_id) : null,
+    summaryDate: String(row.summary_date),
+    totalMinutes,
+    dailyLimitMinutes: clampDailyLimitMinutes(row.daily_limit_minutes),
+    segments: normalizeScreenTimeSegments(row.segments, totalMinutes),
+    platform,
+    source: typeof row.source === 'string' ? row.source : 'expo-screen-time',
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : new Date().toISOString(),
+    hasNativeReport: false,
+  };
 }
 
 async function resolvePermissionStatus(
@@ -100,21 +124,18 @@ export const screenTimeService = {
       current.chorpyMinutes + clampScreenTimeMinutes(sessionDeltaMinutes)
     );
     let nextMonitored = current.monitoredMinutes;
+    let usageApps: { packageName?: string; label: string; minutes: number }[] = [];
     if (mod && status.permissionState === 'granted') {
-      nextMonitored = Math.max(nextMonitored, await readNativeMonitorMinutes(mod, summaryDate));
+      const snapshot = await readNativeUsageSnapshot(mod, summaryDate);
+      usageApps = snapshot.apps;
+      nextMonitored =
+        snapshot.source === 'android-usage-stats'
+          ? snapshot.totalMinutes
+          : Math.max(nextMonitored, snapshot.totalMinutes);
     }
 
     const totalMinutes = clampScreenTimeMinutes(nextChorpy + nextMonitored);
-    const rawSegments =
-      totalMinutes > 0
-        ? [
-            { id: 'chorpy-wellbeing', label: 'Chorpy & Wellbeing', minutes: nextChorpy },
-            ...(nextMonitored > 0
-              ? [{ id: 'monitored-apps', label: 'Monitored Apps', minutes: nextMonitored }]
-              : []),
-          ]
-        : [];
-    const segments = normalizeScreenTimeSegments(rawSegments, totalMinutes);
+    const segments = buildScreenTimeSegmentsFromUsage(nextChorpy, nextMonitored, usageApps);
     const nowIso = new Date().toISOString();
 
     let dailyLimitMinutes = current.dailyLimitMinutes;
@@ -191,34 +212,56 @@ export const screenTimeService = {
     if (!householdId || !isSupabaseConfigured) return [];
     const { data, error } = await supabase
       .from('screen_time_summaries')
-      .select(
-        'user_id, household_id, summary_date, total_minutes, daily_limit_minutes, segments, platform, source, updated_at'
-      )
+      .select(SUMMARY_SELECT)
       .eq('household_id', householdId)
       .eq('summary_date', summaryDate);
 
     if (error) throw error;
     if (!Array.isArray(data)) return [];
+    return data.map((row) => mapSummaryRow(row as Record<string, unknown>));
+  },
 
-    return data.map((row) => {
-      const totalMinutes = clampScreenTimeMinutes(row.total_minutes);
-      const platform =
-        row.platform === 'ios' || row.platform === 'android' || row.platform === 'web'
-          ? row.platform
-          : 'unknown';
-      return {
-        userId: String(row.user_id),
-        householdId: row.household_id ? String(row.household_id) : null,
-        summaryDate: String(row.summary_date),
-        totalMinutes,
-        dailyLimitMinutes: clampDailyLimitMinutes(row.daily_limit_minutes),
-        segments: normalizeScreenTimeSegments(row.segments, totalMinutes),
-        platform,
-        source: typeof row.source === 'string' ? row.source : 'expo-screen-time',
-        updatedAt: typeof row.updated_at === 'string' ? row.updated_at : new Date().toISOString(),
-        hasNativeReport: false,
-      };
-    });
+  async updateChildDailyLimit(
+    householdId: string,
+    childId: string,
+    dailyLimitMinutes: number,
+    summaryDate = getLocalIsoDate()
+  ): Promise<DailyScreenTimeSummary> {
+    if (!householdId || !childId || !isSupabaseConfigured) {
+      throw new Error('Unable to update daily limit right now.');
+    }
+    const clamped = clampDailyLimitMinutes(dailyLimitMinutes);
+    const { data: updated, error: updateError } = await supabase
+      .from('screen_time_summaries')
+      .update({ daily_limit_minutes: clamped })
+      .eq('household_id', householdId)
+      .eq('user_id', childId)
+      .eq('summary_date', summaryDate)
+      .select(SUMMARY_SELECT)
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+    if (updated) return mapSummaryRow(updated as Record<string, unknown>);
+
+    const { data: inserted, error: insertError } = await supabase
+      .from('screen_time_summaries')
+      .insert({
+        household_id: householdId,
+        user_id: childId,
+        summary_date: summaryDate,
+        total_minutes: 0,
+        daily_limit_minutes: clamped,
+        segments: [],
+        platform: 'unknown',
+        source: 'parent-limit',
+      })
+      .select(SUMMARY_SELECT)
+      .single();
+
+    if (insertError) {
+      throw new Error(insertError.message || "Child hasn't synced screen time today yet.");
+    }
+    return mapSummaryRow(inserted as Record<string, unknown>);
   },
 
   subscribeToHouseholdScreenTime(householdId: string, onChange: () => void): () => void {
@@ -232,6 +275,29 @@ export const screenTimeService = {
           schema: 'public',
           table: 'screen_time_summaries',
           filter: `household_id=eq.${householdId}`,
+        },
+        () => {
+          onChange();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeToUserScreenTime(userId: string, onChange: () => void): () => void {
+    if (!userId || !isSupabaseConfigured) return () => {};
+    const channel = supabase
+      .channel(`public:screen_time_summaries:user:${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'screen_time_summaries',
+          filter: `user_id=eq.${userId}`,
         },
         () => {
           onChange();

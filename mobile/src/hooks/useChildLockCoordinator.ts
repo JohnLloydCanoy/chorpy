@@ -5,6 +5,7 @@ import { ChoreSheetController, useChoreSheetState } from './useChoreSheetState';
 import { useChores } from './useChores';
 import { useDeviceLock } from './useDeviceLock';
 import { useHouseholdMembers } from './useHouseholdMembers';
+import { isGuardianRole } from '../utils/roleUtils';
 
 export interface UseChildLockCoordinatorParams {
   userId: string | null;
@@ -28,6 +29,8 @@ export interface ChildLockCoordinatorState {
   parentPhoneNumber: string | null;
   dueOrActiveChildChores: Chore[];
   lockScreenChores: Chore[];
+  completedChoresCount: number;
+  totalChoresCount: number;
   choresLoading: boolean;
   choresError: string | null;
   isPartial: boolean;
@@ -45,6 +48,16 @@ const STATUS_SORT_PRIORITY: Record<Chore['status'], number> = {
   awaiting_approval: 2,
   approved: 3,
 };
+
+function isSameLocalDay(iso: string, today: Date): boolean {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return (
+    parsed.getFullYear() === today.getFullYear() &&
+    parsed.getMonth() === today.getMonth() &&
+    parsed.getDate() === today.getDate()
+  );
+}
 
 export function useChildLockCoordinator({
   userId,
@@ -64,7 +77,7 @@ export function useChildLockCoordinator({
   const choreSheet = useChoreSheetState('child');
 
   const { parentName, parentPhoneNumber, childDisplayName } = useMemo(() => {
-    const parents = membersState.members.filter((m) => m.role === 'parent');
+    const parents = membersState.members.filter((m) => isGuardianRole(m.role));
     const primaryParent =
       parents.find((m) => Boolean(m.phone_number && m.phone_number.trim().length > 0)) ??
       parents[0] ??
@@ -83,10 +96,28 @@ export function useChildLockCoordinator({
     };
   }, [membersState.members, userId]);
 
-  const { dueOrActiveChildChores, lockScreenChores } = useMemo(() => {
+  const {
+    dueOrActiveChildChores,
+    lockScreenChores,
+    completedChoresCount,
+    totalChoresCount,
+  } = useMemo(() => {
     if (!isLockEligible || !userId) {
-      return { dueOrActiveChildChores: [] as Chore[], lockScreenChores: [] as Chore[] };
+      return {
+        dueOrActiveChildChores: [] as Chore[],
+        lockScreenChores: [] as Chore[],
+        completedChoresCount: 0,
+        totalChoresCount: 0,
+      };
     }
+
+    const today = new Date();
+    const completed = choresState.chores.filter(
+      (chore) =>
+        chore.assigned_child_id === userId &&
+        chore.status === 'approved' &&
+        isSameLocalDay(chore.updated_at || chore.scheduled_at, today)
+    ).length;
 
     const assigned = choresState.chores.filter(
       (chore) => chore.assigned_child_id === userId && chore.status !== 'approved'
@@ -102,7 +133,12 @@ export function useChildLockCoordinator({
       (chore) => chore.status === 'pending' || chore.status === 'rejected'
     );
 
-    return { dueOrActiveChildChores: actionable, lockScreenChores: sorted };
+    return {
+      dueOrActiveChildChores: actionable,
+      lockScreenChores: sorted,
+      completedChoresCount: completed,
+      totalChoresCount: completed + sorted.length,
+    };
   }, [choresState.chores, isLockEligible, userId]);
 
   const deviceLock = useDeviceLock({
@@ -136,6 +172,8 @@ export function useChildLockCoordinator({
     parentPhoneNumber,
     dueOrActiveChildChores,
     lockScreenChores,
+    completedChoresCount,
+    totalChoresCount,
     choresLoading: choresState.loading,
     choresError: choresState.error,
     isPartial: choresState.isPartial,

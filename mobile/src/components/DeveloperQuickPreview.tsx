@@ -8,7 +8,7 @@ interface DeveloperQuickPreviewProps {
 }
 
 export function DeveloperQuickPreview({ onDemoLogin, disabled }: DeveloperQuickPreviewProps) {
-  if (!onDemoLogin) return null;
+  if (!__DEV__ || !onDemoLogin) return null;
 
   return (
     <View style={styles.container}>

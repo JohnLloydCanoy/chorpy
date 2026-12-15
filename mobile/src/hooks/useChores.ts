@@ -2,6 +2,10 @@ import { useEffect, useState, useCallback, useRef, useId } from 'react';
 import { supabase } from '../lib/supabase';
 import { choreService, CreateChoreParams, UpdateChoreParams } from '../services/choreService';
 import { Chore } from '../types';
+import {
+  mergeChoreRealtimeEvent,
+  sortChoresDescending,
+} from '../utils/realtimeDeltaUtils';
 import { useChoreProofActions } from './useChoreProofActions';
 
 function extractErrorMessage(err: unknown, fallback: string): string {
@@ -9,16 +13,6 @@ function extractErrorMessage(err: unknown, fallback: string): string {
     return err.message;
   }
   return fallback;
-}
-
-function sortChoresDescending(list: Chore[]): Chore[] {
-  return [...list].sort((a, b) => {
-    const schedDiff = Date.parse(b.scheduled_at || b.created_at) - Date.parse(a.scheduled_at || a.created_at);
-    if (!Number.isNaN(schedDiff) && schedDiff !== 0) {
-      return schedDiff;
-    }
-    return Date.parse(b.created_at) - Date.parse(a.created_at);
-  });
 }
 
 export function useChores(householdId?: string | null) {
@@ -102,8 +96,14 @@ export function useChores(householdId?: string | null) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'chores', filter: `household_id=eq.${householdId}` },
-        () => {
-          fetchChores();
+        (payload) => {
+          const nextRow = payload.new as Partial<Chore> | null;
+          const oldRow = payload.old as Partial<Chore> | null;
+          if (mergeChoreRealtimeEvent([], payload.eventType, nextRow, oldRow) === null) {
+            void fetchChores();
+            return;
+          }
+          setChores((prev) => mergeChoreRealtimeEvent(prev, payload.eventType, nextRow, oldRow) ?? prev);
         }
       )
       .subscribe();
@@ -220,6 +220,43 @@ export function useChores(householdId?: string | null) {
     }
   }, []);
 
+  const deleteChoreOptimistic = useCallback(async (chore: Chore): Promise<void> => {
+    const target = choresRef.current.find((c) => c.id === chore.id) ?? chore;
+    const previousSnapshot = choresRef.current.find((c) => c.id === chore.id) ?? null;
+
+    setMutationError(null);
+    setPendingIds((prev) => ({ ...prev, [chore.id]: true }));
+    setChores((prev) => prev.filter((c) => c.id !== chore.id));
+
+    try {
+      await choreService.deleteChore(target.id, target.proof_image_url);
+      if (isMountedRef.current) {
+        setPendingIds((prev) => {
+          const next = { ...prev };
+          delete next[chore.id];
+          return next;
+        });
+      }
+    } catch (err: unknown) {
+      const message = extractErrorMessage(err, 'Failed to delete chore. Changes were rolled back.');
+      if (isMountedRef.current) {
+        if (previousSnapshot) {
+          setChores((prev) => {
+            const exists = prev.some((c) => c.id === previousSnapshot.id);
+            return exists ? prev : sortChoresDescending([previousSnapshot, ...prev]);
+          });
+        }
+        setPendingIds((prev) => {
+          const next = { ...prev };
+          delete next[chore.id];
+          return next;
+        });
+        setMutationError(message);
+      }
+      throw new Error(message);
+    }
+  }, []);
+
   const clearMutationError = useCallback(() => {
     setMutationError(null);
   }, []);
@@ -234,6 +271,7 @@ export function useChores(householdId?: string | null) {
     refetch: fetchChores,
     createChoreOptimistic,
     updateChoreOptimistic,
+    deleteChoreOptimistic,
     submitChoreProofOptimistic,
     approveChoreOptimistic,
     rejectChoreOptimistic,

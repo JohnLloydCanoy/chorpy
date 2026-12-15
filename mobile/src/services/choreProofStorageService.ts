@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { getServerNowMs } from '../utils/serverClock';
 
 const CHORE_PROOF_BUCKET = 'chore-proofs';
 const SIGNED_URL_TTL_SECONDS = 3600;
@@ -72,7 +73,7 @@ export function isChoreProofExpired(expiresAtIso?: string | null): boolean {
   if (!expiresAtIso) return false;
   const expiresMs = Date.parse(expiresAtIso);
   if (Number.isNaN(expiresMs)) return false;
-  return expiresMs <= Date.now();
+  return expiresMs <= getServerNowMs();
 }
 
 export function getChoreProofRemainingLabel(expiresAtIso?: string | null): string | null {
@@ -80,7 +81,7 @@ export function getChoreProofRemainingLabel(expiresAtIso?: string | null): strin
   const expiresMs = Date.parse(expiresAtIso);
   if (Number.isNaN(expiresMs)) return null;
 
-  const diffMs = expiresMs - Date.now();
+  const diffMs = expiresMs - getServerNowMs();
   if (diffMs <= 0) return 'Expired';
 
   const totalMinutes = Math.ceil(diffMs / 60000);

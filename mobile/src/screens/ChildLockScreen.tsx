@@ -19,6 +19,7 @@ import {
 import { ChildLockHeader } from '../components/lock/ChildLockHeader';
 import { EmergencySosModal } from '../components/lock/EmergencySosModal';
 import { ParentOverrideModal } from '../components/lock/ParentOverrideModal';
+import { useAuthContext } from '../context/AuthContext';
 import { ChildLockCoordinatorState } from '../hooks/useChildLockCoordinator';
 import { openOverlayPermissionSettings } from '../services/nativeDeviceLockService';
 import { borderRadius, colors, spacing, typography } from '../theme';
@@ -35,6 +36,7 @@ const NOOP = () => {};
 export const ChildLockScreen = React.memo(function ChildLockScreen({
   coordinator,
 }: ChildLockScreenProps) {
+  const { user } = useAuthContext();
   const [sosOpen, setSosOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
 
@@ -46,6 +48,8 @@ export const ChildLockScreen = React.memo(function ChildLockScreen({
     canDrawOverlays,
     dueOrActiveChildChores,
     lockScreenChores,
+    completedChoresCount,
+    totalChoresCount,
     choresLoading,
     choresError,
     isPartial,
@@ -108,6 +112,8 @@ export const ChildLockScreen = React.memo(function ChildLockScreen({
       <View style={styles.root}>
         <ChildLockHeader
           actionableCount={dueOrActiveChildChores.length}
+          completedCount={completedChoresCount}
+          totalCount={totalChoresCount}
           canDrawOverlays={canDrawOverlays}
           isPartial={isPartial}
           choresError={choresError}
@@ -190,6 +196,9 @@ export const ChildLockScreen = React.memo(function ChildLockScreen({
 
       <EmergencySosModal
         visible={sosOpen}
+        householdId={householdId}
+        childId={user?.id ?? null}
+        childDisplayName={childDisplayName}
         parentName={parentName}
         parentPhoneNumber={parentPhoneNumber}
         onClose={handleCloseSos}

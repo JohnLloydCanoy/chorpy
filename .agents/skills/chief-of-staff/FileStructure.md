@@ -18,7 +18,7 @@ The Chorpy codebase is structured as a modular three-tier architecture:
 | :--- | :--- |
 | **Chief of Staff (CoS)** | Slices incoming epics across subsystems; verifies architectural boundaries; guarantees that no layer violates dependency rules. |
 | **Researcher** | Inspects schema definitions, API contracts, and file locations before advising on implementation; checks for existing utilities to avoid duplicate work. |
-| **Implementer** | Guides file creation and modifications; enforces service-layer isolation (no database queries in UI screens); adheres strictly to `src/theme/` design tokens and sub-250 line file limits. |
+| **Implementer** | Guides file creation and modifications; enforces service-layer isolation (no database queries in UI screens); adheres strictly to `src/theme/` design tokens and minimal-functional-code standards (most minimal code with identical functionality). |
 | **Quality Assurance (QA)** | Validates that files adhere to prescribed directory paths; verifies RLS policies; checks that Continuous Native Generation (CNG) rules are intact (no manual `android/` or `ios/` folders). |
 
 ---
@@ -320,7 +320,7 @@ Pure validation and formatting helpers:
    - The repository strictly follows CNG. No raw `android/` or `ios/` folders are committed.
    - All native permissions, splash screen configs, and package settings must be specified inside `app.json` or config plugins.
 4. **Thread & Render Performance:**
-   - Modules must remain under 200–250 lines.
+   - Write the most minimal amount of code that achieves the exact same functionality (no arbitrary line cap; avoid redundant wrappers or boilerplate).
    - Hoist `StyleSheet.create` definitions outside render cycles; zero dynamic style object generation inside `.map()`.
    - Never use `PanResponder`; use `react-native-gesture-handler` and `react-native-reanimated` for smooth 60/120 FPS UI execution.
 

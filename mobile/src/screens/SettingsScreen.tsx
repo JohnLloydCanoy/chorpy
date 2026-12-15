@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useAuthContext } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
 import { authService, UpdateProfileParams } from '../services/authService';
+import { householdService } from '../services/householdService';
+import { AuditLogCard } from '../components/settings/AuditLogCard';
 import { DeviceProtectionCard } from '../components/settings/DeviceProtectionCard';
 import { HouseholdPinCard } from '../components/settings/HouseholdPinCard';
 import { ProfileHeaderCard } from '../components/settings/ProfileHeaderCard';
 import { EditProfileModal } from '../components/settings/EditProfileModal';
 import { colors, spacing, borderRadius, typography } from '../theme';
 import { UserRole } from '../types';
+import { isGuardianRole } from '../utils/roleUtils';
 
 interface SettingsScreenProps {
   role?: UserRole;
@@ -23,12 +27,73 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
   const effectiveRole: UserRole = profile?.role || propRole || 'parent';
   const isDemoMode = !user;
   const hasProfileError = Boolean(user && !profile && !loading);
+  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'demo'>(
+    isDemoMode ? 'demo' : 'connecting'
+  );
+  const [guardianPhoneConfigured, setGuardianPhoneConfigured] = useState<boolean | null>(null);
 
   useEffect(() => {
     return () => {
       if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (isDemoMode || !user?.id) {
+      Promise.resolve().then(() => setRealtimeStatus(isDemoMode ? 'demo' : 'disconnected'));
+      return;
+    }
+
+    Promise.resolve().then(() => setRealtimeStatus('connecting'));
+    const channel = supabase
+      .channel(`settings-telemetry-${user.id}`)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('connected');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setRealtimeStatus('disconnected');
+        } else {
+          setRealtimeStatus('connecting');
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isDemoMode, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    if (isDemoMode || !profile?.household_id) {
+      Promise.resolve().then(() => {
+        if (active) {
+          setGuardianPhoneConfigured(Boolean(profile?.phone_number?.trim()));
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    householdService
+      .getHouseholdMembers(profile.household_id)
+      .then((members) => {
+        if (!active) return;
+        const hasGuardianPhone = members.some(
+          (m) => isGuardianRole(m.role) && Boolean(m.phone_number?.trim())
+        );
+        setGuardianPhoneConfigured(hasGuardianPhone);
+      })
+      .catch(() => {
+        if (active) {
+          setGuardianPhoneConfigured(Boolean(profile?.phone_number?.trim()));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isDemoMode, profile?.household_id, profile?.phone_number]);
 
   const handleOpenEdit = useCallback(() => {
     setIsEditOpen(true);
@@ -101,14 +166,47 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
               realRole={profile?.role ?? null}
               isDemoMode={isDemoMode}
             />
+            <AuditLogCard
+              householdId={profile?.household_id ?? null}
+              role={effectiveRole}
+              isDemoMode={isDemoMode}
+            />
             <View style={styles.card}>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Emergency SOS</Text>
-                <Text style={styles.infoValue}>Accessible (911 / Guardian)</Text>
+                <Text
+                  style={
+                    guardianPhoneConfigured === true ? styles.infoValueSuccess : styles.infoValue
+                  }
+                >
+                  {isDemoMode
+                    ? '911 / Guardian (Demo)'
+                    : guardianPhoneConfigured === true
+                    ? '911 + Guardian Phone Ready'
+                    : guardianPhoneConfigured === false
+                    ? '911 Ready (Add Guardian Phone)'
+                    : '911 Ready (Checking...)'}
+                </Text>
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Realtime Sync</Text>
-                <Text style={styles.infoValueSuccess}>Supabase WebSockets Active</Text>
+                <Text
+                  style={
+                    realtimeStatus === 'connected'
+                      ? styles.infoValueSuccess
+                      : realtimeStatus === 'disconnected'
+                      ? styles.infoValueDanger
+                      : styles.infoValue
+                  }
+                >
+                  {realtimeStatus === 'connected'
+                    ? 'Connected (WebSockets)'
+                    : realtimeStatus === 'connecting'
+                    ? 'Connecting...'
+                    : realtimeStatus === 'demo'
+                    ? 'Demo Mode (Offline)'
+                    : 'Reconnecting / Offline'}
+                </Text>
               </View>
             </View>
           </View>
@@ -124,7 +222,7 @@ export default function SettingsScreen({ role: propRole }: SettingsScreenProps) 
               </View>
               <View style={styles.aboutInfo}>
                 <Text style={styles.aboutTitle}>Chorpy Digital Wellbeing</Text>
-                <Text style={styles.aboutVersion}>Version 1.0.0 (Expo SDK 58)</Text>
+                <Text style={styles.aboutVersion}>Version 0.1.0 (Expo SDK 58)</Text>
               </View>
             </View>
             <Text style={styles.aboutEthos}>
@@ -180,6 +278,7 @@ const styles = StyleSheet.create({
   infoLabel: { fontFamily: typography.fontFamily.secondaryMedium, fontSize: typography.fontSizes.sm, color: colors.textSecondary },
   infoValue: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.text },
   infoValueSuccess: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.success },
+  infoValueDanger: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.danger },
   aboutHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs, gap: spacing.sm },
   mascotBadge: { width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   mascotBadgeText: { fontFamily: typography.fontFamily.mainBold, fontSize: typography.fontSizes.lg, color: colors.textLight },

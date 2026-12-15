@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
@@ -11,14 +11,23 @@ import { NotificationProvider } from './src/context/NotificationContext';
 import { useAdaptiveStatusBar } from './src/hooks/useAdaptiveStatusBar';
 import { useAppSplash } from './src/hooks/useAppSplash';
 import { useChildLockCoordinator } from './src/hooks/useChildLockCoordinator';
+import { useChildPermissionsGate } from './src/hooks/useChildPermissionsGate';
 import { SafeAreaScreen } from './src/components/common/SafeAreaScreen';
+import { ErrorBoundary } from './src/components/common/ErrorBoundary';
 import { AuthenticatedHeader } from './src/components/navigation/AuthenticatedHeader';
 import { MainNavBar, ScreenName } from './src/components/navigation/MainNavBar';
 import AppLoaderScreen from './src/screens/AppLoaderScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import { ChildLockScreen } from './src/screens/ChildLockScreen';
+import { EmergencyAlertModal } from './src/components/lock/EmergencyAlertModal';
+import { UnlockCelebrationModal } from './src/components/lock/UnlockCelebrationModal';
+import { acknowledgePanicAlert, subscribeToHouseholdPanicAlerts } from './src/services/panicAlertService';
+import { clearPushTokenForUser, registerAndSyncPushToken } from './src/services/pushTokenService';
+import { isGuardianRole } from './src/utils/roleUtils';
+import { PanicAlert } from './src/types';
 import HomeScreen from './src/screens/HomeScreen';
 import MyFamilyScreen from './src/screens/MyFamilyScreen';
+import { PermissionHandshakeScreen } from './src/screens/PermissionHandshakeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import { colors, spacing, borderRadius, typography } from './src/theme';
 
@@ -56,6 +65,43 @@ function AppContent() {
     isDemoMode,
   });
   const showChildLockGate = isAuthenticated && childLock.isLocked;
+  const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const [incomingPanicAlert, setIncomingPanicAlert] = useState<PanicAlert | null>(null);
+  const wasLockedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || isDemoMode || !user?.id) {
+      return;
+    }
+    void registerAndSyncPushToken(user.id);
+  }, [isAuthenticated, isDemoMode, user?.id]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isDemoMode || !isGuardianRole(effectiveRole) || !profile?.household_id) {
+      return;
+    }
+    return subscribeToHouseholdPanicAlerts(profile.household_id, (alert) => {
+      setIncomingPanicAlert(alert);
+    });
+  }, [effectiveRole, isAuthenticated, isDemoMode, profile?.household_id]);
+
+  useEffect(() => {
+    const justUnlockedByApproval =
+      wasLockedRef.current &&
+      !showChildLockGate &&
+      childLock.isLockEligible &&
+      !childLock.isRawDeviceLocked;
+    wasLockedRef.current = showChildLockGate;
+    if (justUnlockedByApproval) {
+      void Promise.resolve().then(() => setCelebrationOpen(true));
+    }
+  }, [childLock.isLockEligible, childLock.isRawDeviceLocked, showChildLockGate]);
+  const permissionsGate = useChildPermissionsGate({
+    isAuthenticated,
+    isDemoMode,
+    realRole: profile?.role ?? null,
+    effectiveRole,
+  });
   const activeStatusBarSurface = !isStartupOrDemo && isAuthenticated
     ? showChildLockGate && !childLock.choreSheet.isOpen
       ? colors.surfaceDark
@@ -72,9 +118,12 @@ function AppContent() {
   }, [currentScreen]);
 
   const handleSignOut = useCallback(async () => {
+    if (user?.id && !isDemoMode) {
+      await clearPushTokenForUser(user.id);
+    }
     setDemoRole(null);
     await signOut();
-  }, [signOut]);
+  }, [isDemoMode, signOut, user?.id]);
 
   // 1. Initial App Loader / Demo Splash Screen
   if (isStartupOrDemo) {
@@ -127,18 +176,19 @@ function AppContent() {
               </View>
             </View>
           ) : null}
-          <AuthScreen onDemoLogin={(role) => setDemoRole(role || 'parent')} />
-          {/* TODO(remove-after-testing): Temporary Demo Splash trigger */}
-          <View style={styles.demoBar}>
-            <TouchableOpacity
-              style={styles.demoSplashButton}
-              onPress={triggerDemoSplash}
-              accessibilityRole="button"
-              accessibilityLabel="Preview flying Chorpy splash screen"
-            >
-              <Text style={styles.demoSplashText}>Demo Splash</Text>
-            </TouchableOpacity>
-          </View>
+          <AuthScreen onDemoLogin={__DEV__ ? (role) => setDemoRole(role || 'parent') : undefined} />
+          {__DEV__ ? (
+            <View style={styles.demoBar}>
+              <TouchableOpacity
+                style={styles.demoSplashButton}
+                onPress={triggerDemoSplash}
+                accessibilityRole="button"
+                accessibilityLabel="Preview flying Chorpy splash screen"
+              >
+                <Text style={styles.demoSplashText}>Demo Splash</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </SafeAreaScreen>
       </>
     );
@@ -153,6 +203,16 @@ function AppContent() {
         <StatusBar style={barStyle} animated />
         {showChildLockGate ? (
           <ChildLockScreen coordinator={childLock} />
+        ) : permissionsGate.isGateBlocking ? (
+          <PermissionHandshakeScreen
+            items={permissionsGate.items}
+            loading={permissionsGate.loading}
+            error={permissionsGate.error}
+            busyId={permissionsGate.busyId}
+            onRequestPermission={permissionsGate.requestPermission}
+            onRecheck={permissionsGate.refreshPermissions}
+            onSignOut={handleSignOut}
+          />
         ) : (
           <SafeAreaScreen
             edges={SAFE_ALL_EDGES}
@@ -162,7 +222,7 @@ function AppContent() {
           >
             <AuthenticatedHeader
               subtitle={headerSubtitle}
-              onTriggerDemoSplash={triggerDemoSplash}
+              onTriggerDemoSplash={__DEV__ ? triggerDemoSplash : undefined}
               onSignOut={handleSignOut}
             />
 
@@ -181,6 +241,17 @@ function AppContent() {
           </SafeAreaScreen>
         )}
         <AddChoreOverlayHost />
+        <UnlockCelebrationModal
+          visible={celebrationOpen}
+          childDisplayName={childLock.childDisplayName}
+          onDismiss={() => setCelebrationOpen(false)}
+        />
+        <EmergencyAlertModal
+          visible={Boolean(incomingPanicAlert)}
+          alert={incomingPanicAlert}
+          onAcknowledge={acknowledgePanicAlert}
+          onDismiss={() => setIncomingPanicAlert(null)}
+        />
       </AddChoreOverlayProvider>
     </NotificationProvider>
   );
@@ -205,7 +276,9 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <View style={styles.rootContainer} onLayout={onLayoutRootView}>
         <AuthProvider>
-          <AppContent />
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
         </AuthProvider>
       </View>
     </SafeAreaProvider>

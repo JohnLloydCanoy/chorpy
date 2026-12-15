@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { householdService } from '../services/householdService';
 import { Household, UserRole } from '../types';
+import { isParentOrCoParent } from '../utils/roleUtils';
+import { calibrateServerClock } from '../utils/serverClock';
 
 interface HouseholdSnapshotState {
   fetchedForId: string | null;
@@ -17,9 +19,14 @@ export interface UseHouseholdPinResult {
   hasActivePin: boolean;
   isRegenerating: boolean;
   isRegenerateDisabled: boolean;
+  guardianRemainingSeconds: number;
+  hasActiveGuardianPin: boolean;
+  isRegeneratingGuardian: boolean;
+  isRegenerateGuardianDisabled: boolean;
   actionError: string | null;
   loadHousehold: () => Promise<void>;
   handleRegenerate: () => Promise<void>;
+  handleRegenerateGuardian: () => Promise<void>;
 }
 
 function getRemainingSeconds(expiresAt: string | null, serverOffsetMs: number): number {
@@ -47,17 +54,19 @@ export function useHouseholdPin(
     error: null,
   });
   const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [guardianRemainingSeconds, setGuardianRemainingSeconds] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isRegeneratingGuardian, setIsRegeneratingGuardian] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const applyHouseholdSnapshot = useCallback((targetId: string | null, next: Household | null) => {
-    const offset =
-      next?.server_now && !Number.isNaN(Date.parse(next.server_now))
-        ? Date.parse(next.server_now) - Date.now()
-        : 0;
+    const offset = next?.server_now ? calibrateServerClock(next.server_now) : 0;
     setSnapshot({ fetchedForId: targetId, household: next, serverOffsetMs: offset, error: null });
     setRemainingSeconds(next ? getRemainingSeconds(next.pin_expires_at, offset) : 0);
+    setGuardianRemainingSeconds(
+      next ? getRemainingSeconds(next.guardian_pin_expires_at ?? null, offset) : 0
+    );
   }, []);
 
   const loadHousehold = useCallback(async () => {
@@ -101,20 +110,28 @@ export function useHouseholdPin(
     activeHousehold?.pairing_pin && activeHousehold?.pin_expires_at && remainingSeconds > 0
   );
   const isRegenerateDisabled = isRegenerating || hasActivePin;
+  const hasActiveGuardianPin = Boolean(
+    activeHousehold?.guardian_pin && activeHousehold?.guardian_pin_expires_at && guardianRemainingSeconds > 0
+  );
+  const isRegenerateGuardianDisabled = isRegeneratingGuardian || hasActiveGuardianPin;
+  const canManagePins = isParentOrCoParent(role);
 
   useEffect(() => {
-    if (role !== 'parent' || !activeHousehold?.pin_expires_at) return;
-    const expiresAt = activeHousehold.pin_expires_at;
+    if (!canManagePins || (!activeHousehold?.pin_expires_at && !activeHousehold?.guardian_pin_expires_at)) {
+      return;
+    }
+    const childExpires = activeHousehold.pin_expires_at;
+    const guardianExpires = activeHousehold.guardian_pin_expires_at ?? null;
     const offsetMs = snapshot.serverOffsetMs;
-    const intervalId = setInterval(
-      () => setRemainingSeconds(getRemainingSeconds(expiresAt, offsetMs)),
-      1000
-    );
+    const intervalId = setInterval(() => {
+      setRemainingSeconds(getRemainingSeconds(childExpires, offsetMs));
+      setGuardianRemainingSeconds(getRemainingSeconds(guardianExpires, offsetMs));
+    }, 1000);
     return () => clearInterval(intervalId);
-  }, [role, activeHousehold?.pin_expires_at, snapshot.serverOffsetMs]);
+  }, [canManagePins, activeHousehold?.pin_expires_at, activeHousehold?.guardian_pin_expires_at, snapshot.serverOffsetMs]);
 
   const handleRegenerate = useCallback(async () => {
-    if (role !== 'parent' || isRegenerating || !householdId || hasActivePin) return;
+    if (!canManagePins || isRegenerating || !householdId || hasActivePin) return;
     setIsRegenerating(true);
     setActionError(null);
     try {
@@ -127,7 +144,23 @@ export function useHouseholdPin(
     } finally {
       setIsRegenerating(false);
     }
-  }, [role, isRegenerating, householdId, hasActivePin, applyHouseholdSnapshot]);
+  }, [canManagePins, isRegenerating, householdId, hasActivePin, applyHouseholdSnapshot]);
+
+  const handleRegenerateGuardian = useCallback(async () => {
+    if (!canManagePins || isRegeneratingGuardian || !householdId || hasActiveGuardianPin) return;
+    setIsRegeneratingGuardian(true);
+    setActionError(null);
+    try {
+      const updated = await householdService.regenerateGuardianPin();
+      applyHouseholdSnapshot(householdId, updated);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not regenerate Guardian PIN. Please try again.';
+      setActionError(msg);
+    } finally {
+      setIsRegeneratingGuardian(false);
+    }
+  }, [canManagePins, isRegeneratingGuardian, householdId, hasActiveGuardianPin, applyHouseholdSnapshot]);
 
   return {
     activeHousehold,
@@ -137,8 +170,13 @@ export function useHouseholdPin(
     hasActivePin,
     isRegenerating,
     isRegenerateDisabled,
+    guardianRemainingSeconds,
+    hasActiveGuardianPin,
+    isRegeneratingGuardian,
+    isRegenerateGuardianDisabled,
     actionError,
     loadHousehold,
     handleRegenerate,
+    handleRegenerateGuardian,
   };
 }

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { Chore, Device, LockStatus } from '../types';
+import { getServerNowMs } from '../utils/serverClock';
 
 function isChoreLockDue(chore: Chore, childId: string, nowMs: number): boolean {
   if (chore.assigned_child_id !== childId) return false;
@@ -55,6 +56,19 @@ export const deviceService = {
     return data as Device | null;
   },
 
+  // Fetch latest device records for a list of child IDs
+  async getDevicesByChildIds(childIds: string[]): Promise<Device[]> {
+    if (childIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from('devices')
+      .select('*')
+      .in('child_id', childIds)
+      .order('last_seen', { ascending: false });
+
+    if (error) throw error;
+    return (data as Device[]) ?? [];
+  },
+
   // Ensure a child account has a registered device row and refresh last_seen
   async ensureChildDeviceRegistered(childId: string, deviceName: string): Promise<Device> {
     const safeName = deviceName.trim() || 'Child Device';
@@ -79,7 +93,7 @@ export const deviceService = {
 
   // Escalate child device lock_status to 'locked' when an immediate or due scheduled chore exists
   async syncScheduledChoreLock(childId: string, chores: Chore[]): Promise<LockStatus> {
-    const nowMs = Date.now();
+    const nowMs = getServerNowMs();
     const shouldLock = chores.some((chore) => isChoreLockDue(chore, childId, nowMs));
     const device = await deviceService.getDeviceByChildId(childId);
 

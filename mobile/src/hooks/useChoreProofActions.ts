@@ -4,7 +4,9 @@ import {
   uploadChoreProofPhoto,
 } from '../services/choreProofStorageService';
 import { choreService } from '../services/choreService';
+import { householdService } from '../services/householdService';
 import { Chore } from '../types';
+import { evaluateGeofencePresence, sampleCurrentCoordinates } from '../utils/geofenceUtils';
 
 export interface SubmitChoreProofParams {
   choreId: string;
@@ -93,7 +95,28 @@ export function useChoreProofActions({
           );
         }
 
-        const updated = await choreService.submitChoreProof(params.choreId, storagePath);
+        const [coords, household] = await Promise.all([
+          sampleCurrentCoordinates(false, 3500),
+          householdService.getMyHousehold().catch(() => null),
+        ]);
+        const geo = coords
+          ? {
+              lat: coords.latitude,
+              lng: coords.longitude,
+              isWithinGeofence:
+                household?.latitude != null && household?.longitude != null
+                  ? evaluateGeofencePresence(
+                      coords.latitude,
+                      coords.longitude,
+                      household.latitude,
+                      household.longitude,
+                      household.geofence_radius_meters ?? 150
+                    ).isWithinGeofence
+                  : null,
+            }
+          : null;
+
+        const updated = await choreService.submitChoreProof(params.choreId, storagePath, geo);
         if (isMountedRef.current) {
           setChores((prev) =>
             sortChoresDescending(prev.map((c) => (c.id === updated.id ? updated : c)))
@@ -128,7 +151,8 @@ export function useChoreProofActions({
       chore: Chore,
       nextStatus: 'approved' | 'rejected',
       fallbackError: string,
-      perform: (target: Chore) => Promise<Chore>
+      perform: (target: Chore) => Promise<Chore>,
+      rejectionReason?: string | null
     ): Promise<Chore> => {
       const target = choresRef.current.find((c) => c.id === chore.id) ?? chore;
       const previousSnapshot = choresRef.current.find((c) => c.id === chore.id) ?? null;
@@ -143,6 +167,10 @@ export function useChoreProofActions({
           proof_image_url: null,
           proof_uploaded_at: null,
           proof_expires_at: null,
+          rejection_reason:
+            nextStatus === 'rejected'
+              ? (rejectionReason?.trim().slice(0, 200) || null)
+              : null,
           updated_at: updatedIso,
         };
         setChores((prev) =>
@@ -183,18 +211,19 @@ export function useChoreProofActions({
         'approved',
         'Failed to approve chore. Changes were rolled back.',
         (target) =>
-          choreService.approveChore(target.id, target.assigned_child_id, target.proof_image_url)
+          choreService.approveChore(target.id, target.proof_image_url)
       ),
     [runReviewOptimistic]
   );
 
   const rejectChoreOptimistic = useCallback(
-    (chore: Chore) =>
+    (chore: Chore, reason?: string) =>
       runReviewOptimistic(
         chore,
         'rejected',
         'Failed to reject chore proof. Changes were rolled back.',
-        (target) => choreService.rejectChore(target.id, target.proof_image_url)
+        (target) => choreService.rejectChore(target.id, target.proof_image_url, reason),
+        reason
       ),
     [runReviewOptimistic]
   );

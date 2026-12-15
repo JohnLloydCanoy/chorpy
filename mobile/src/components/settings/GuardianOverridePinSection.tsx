@@ -8,11 +8,12 @@ import {
   View,
 } from 'react-native';
 import {
-  hasGuardianOverridePin,
   saveGuardianOverridePin,
+  syncGuardianOverridePinFromCloud,
 } from '../../services/guardianOverrideService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { UserRole } from '../../types';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 
 export interface GuardianOverridePinSectionProps {
   householdId: string | null;
@@ -34,7 +35,7 @@ export const GuardianOverridePinSection = React.memo(function GuardianOverridePi
     null
   );
 
-  const canManagePin = Boolean(householdId && !isDemoMode && realRole === 'parent');
+  const canManagePin = Boolean(householdId && !isDemoMode && isParentOrCoParent(realRole));
 
   useEffect(() => {
     let active = true;
@@ -47,7 +48,7 @@ export const GuardianOverridePinSection = React.memo(function GuardianOverridePi
       };
     }
 
-    hasGuardianOverridePin(householdId)
+    syncGuardianOverridePinFromCloud(householdId)
       .then((configured) => {
         if (active) setHasPinConfigured(configured);
       })
@@ -79,7 +80,10 @@ export const GuardianOverridePinSection = React.memo(function GuardianOverridePi
       await saveGuardianOverridePin(householdId, cleanPin);
       setHasPinConfigured(true);
       setPinInput('');
-      setFeedback({ type: 'success', text: 'Guardian Override PIN saved for offline unlock.' });
+      setFeedback({
+        type: 'success',
+        text: 'Guardian Override PIN synced to your household for offline child-device unlock.',
+      });
     } catch (err: unknown) {
       const text =
         err instanceof Error && err.message ? err.message : 'Unable to save Guardian Override PIN.';
@@ -103,7 +107,7 @@ export const GuardianOverridePinSection = React.memo(function GuardianOverridePi
       {canManagePin ? (
         <>
           <Text style={styles.helperText}>
-            Set a 4 to 6 digit offline PIN so parents can temporarily unlock a child device without internet.
+            Set a 4 to 6 digit PIN synced to your household so parents can temporarily unlock any child device even when offline.
           </Text>
           <View style={styles.controls}>
             <TextInput
