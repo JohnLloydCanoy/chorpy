@@ -5,6 +5,7 @@ import { ChoreSheetController, useChoreSheetState } from './useChoreSheetState';
 import { useChores } from './useChores';
 import { useDeviceLock } from './useDeviceLock';
 import { useHouseholdMembers } from './useHouseholdMembers';
+import { isGuardianRole } from '../utils/roleUtils';
 
 export interface UseChildLockCoordinatorParams {
   userId: string | null;
@@ -76,7 +77,7 @@ export function useChildLockCoordinator({
   const choreSheet = useChoreSheetState('child');
 
   const { parentName, parentPhoneNumber, childDisplayName } = useMemo(() => {
-    const parents = membersState.members.filter((m) => m.role === 'parent');
+    const parents = membersState.members.filter((m) => isGuardianRole(m.role));
     const primaryParent =
       parents.find((m) => Boolean(m.phone_number && m.phone_number.trim().length > 0)) ??
       parents[0] ??

@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, View, ViewStyle } from 'react-native';
 import { borderRadius, colors, spacing } from '../../theme';
 import { Chore, UserRole } from '../../types';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 import { CalendarGridSurface } from './CalendarGridSurface';
 import { CalendarToolbar } from './CalendarToolbar';
 import {
@@ -111,7 +112,7 @@ export const ChoreCalendarView = React.memo(function ChoreCalendarView({
         drillToDay(date);
         return;
       }
-      if (role === 'parent' && onOpenAddChore) {
+      if (isParentOrCoParent(role) && onOpenAddChore) {
         onOpenAddChore(date);
       }
     },
@@ -195,7 +196,7 @@ export const ChoreCalendarView = React.memo(function ChoreCalendarView({
             events={events}
             height={containerHeight}
             scrollOffsetMinutes={scrollOffsetMinutes}
-            isCellInteractive={mode === 'month' || (role === 'parent' && Boolean(onOpenAddChore))}
+            isCellInteractive={mode === 'month' || (isParentOrCoParent(role) && Boolean(onOpenAddChore))}
             eventCellStyle={getEventCellStyle}
             onPressEvent={handlePressEvent}
             onPressCell={handlePressCell}

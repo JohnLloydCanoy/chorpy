@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useHouseholdDevices } from '../hooks/useHouseholdDevices';
+import { isGuardianRole, isParentOrCoParent } from '../utils/roleUtils';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { SubmitChoreProofParams } from '../hooks/useChoreProofActions';
 import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
@@ -62,7 +63,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     deviceError,
     refetchDevices,
     toggleDeviceLock,
-  } = useHouseholdDevices(childIds, effectiveRole === 'parent');
+  } = useHouseholdDevices(childIds, isGuardianRole(effectiveRole));
 
   const {
     isOpen,
@@ -151,7 +152,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
     ? memberNameMap[selectedChore.assigned_child_id] || 'Assigned Child'
     : undefined;
 
-  const showParentFab = effectiveRole === 'parent' && !isOpen && !isInviteModalOpen;
+  const showParentFab = isParentOrCoParent(effectiveRole) && !isOpen && !isInviteModalOpen;
 
   return (
     <View style={styles.screenWrapper}>
@@ -183,7 +184,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         {activeTab === 'chores' ? (
           <View style={styles.tableSection}>
             <Text style={styles.sectionTitle}>
-              {effectiveRole === 'parent' ? 'Household Chores' : 'My Chores'}
+              {isGuardianRole(effectiveRole) ? 'Household Chores' : 'My Chores'}
             </Text>
             <ChoreTable
               chores={visibleChores}
@@ -197,7 +198,7 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
               hasHousehold={hasHousehold}
               onRetry={refetch}
               onDismissMutationError={clearMutationError}
-              onOpenAddChore={effectiveRole === 'parent' ? handleOpenAddButton : undefined}
+              onOpenAddChore={isParentOrCoParent(effectiveRole) ? handleOpenAddButton : undefined}
               onSelectChore={openChore}
             />
           </View>
@@ -210,11 +211,11 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
               error={membersError}
               hasHousehold={hasHousehold}
               currentUserId={userId}
-              devicesByChildId={effectiveRole === 'parent' ? devicesByChildId : undefined}
+              devicesByChildId={isGuardianRole(effectiveRole) ? devicesByChildId : undefined}
               pendingDeviceIds={pendingDeviceIds}
               deviceError={deviceError}
-              canToggleLock={effectiveRole === 'parent'}
-              onToggleDeviceLock={effectiveRole === 'parent' ? toggleDeviceLock : undefined}
+              canToggleLock={isGuardianRole(effectiveRole)}
+              onToggleDeviceLock={isGuardianRole(effectiveRole) ? toggleDeviceLock : undefined}
               onRetry={handleRefreshFamily}
             />
           </View>
@@ -249,18 +250,18 @@ export default function MyFamilyScreen({ role }: MyFamilyScreenProps) {
         membersLoading={membersLoading}
         membersError={membersError}
         onRetryMembers={refetchMembers}
-        onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
-        onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
-        onDeleteChore={effectiveRole === 'parent' ? handleDeleteChore : undefined}
+        onSubmitChore={isParentOrCoParent(effectiveRole) ? handleSubmitChore : undefined}
+        onUpdateChore={isParentOrCoParent(effectiveRole) ? handleUpdateChore : undefined}
+        onDeleteChore={isParentOrCoParent(effectiveRole) ? handleDeleteChore : undefined}
         onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
-        onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
-        onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
+        onApproveChore={isGuardianRole(effectiveRole) ? handleApproveChore : undefined}
+        onRejectChore={isGuardianRole(effectiveRole) ? handleRejectChore : undefined}
         existingChores={visibleChores}
         onCancel={closeSheet}
       />
 
       <InviteFamilyModal
-        visible={effectiveRole === 'parent' && isInviteModalOpen}
+        visible={isParentOrCoParent(effectiveRole) && isInviteModalOpen}
         householdId={householdId}
         role={effectiveRole}
         onClose={handleCloseInviteModal}

@@ -14,6 +14,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderRadius, colors, spacing, typography } from '../../theme';
+import { isGuardianRole } from '../../utils/roleUtils';
 import { UserRole } from '../../types';
 import { ChoreNotificationItem } from '../../utils/notificationUtils';
 import { computeAnchoredPopoverGeometry } from '../../utils/statusBarLayout';
@@ -118,7 +119,7 @@ export const NotificationDropdown = React.memo(function NotificationDropdown({
   );
 
   const emptyMessage =
-    role === 'parent'
+    isGuardianRole(role)
       ? 'No created chores yet. New household chores will appear here.'
       : 'No tasks assigned yet. Assigned chores will appear here.';
 

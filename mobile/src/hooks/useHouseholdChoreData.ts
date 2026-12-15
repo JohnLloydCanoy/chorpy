@@ -4,6 +4,7 @@ import { householdService } from '../services/householdService';
 import { useChores } from './useChores';
 import { useHouseholdMembers } from './useHouseholdMembers';
 import { UserRole } from '../types';
+import { isGuardianRole } from '../utils/roleUtils';
 
 export function useHouseholdChoreData(role?: UserRole) {
   const { user, profile } = useAuthContext();
@@ -58,13 +59,13 @@ export function useHouseholdChoreData(role?: UserRole) {
 
   const visibleChores = useMemo(() => {
     const activeChores = choresState.chores.filter((chore) => chore.status !== 'approved');
-    if (effectiveRole === 'parent') return activeChores;
+    if (isGuardianRole(effectiveRole)) return activeChores;
     if (!userId) return [];
     return activeChores.filter((chore) => chore.assigned_child_id === userId);
   }, [choresState.chores, effectiveRole, userId]);
 
   const notificationChores = useMemo(() => {
-    if (effectiveRole === 'parent') return choresState.chores;
+    if (isGuardianRole(effectiveRole)) return choresState.chores;
     if (!userId) return [];
     return choresState.chores.filter((chore) => chore.assigned_child_id === userId);
   }, [choresState.chores, effectiveRole, userId]);

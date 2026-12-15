@@ -5,6 +5,7 @@ import { fetchRecentPanicAlerts } from '../../services/panicAlertService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, Household, PanicAlert, UserRole } from '../../types';
 import { buildMapsDeepLink, sampleCurrentCoordinates } from '../../utils/geofenceUtils';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 
 export interface FamilyMapViewProps {
   visible: boolean;
@@ -117,7 +118,7 @@ export const FamilyMapView = React.memo(function FamilyMapView({
                   <Text style={styles.secondaryBtnText}>Open Home Zone in Maps</Text>
                 </TouchableOpacity>
               ) : null}
-              {role === 'parent' ? (
+              {isParentOrCoParent(role) ? (
                 <TouchableOpacity
                   style={styles.primaryBtn}
                   onPress={() => void handleSetHomeLocation()}

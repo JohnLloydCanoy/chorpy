@@ -1,5 +1,6 @@
 import { Dispatch, SetStateAction, useCallback, useState } from 'react';
 import { Chore, PendingChoreProof, UserRole } from '../types';
+import { isGuardianRole } from '../utils/roleUtils';
 import { SubmitChoreProofParams } from './useChoreProofActions';
 
 interface UseChoreSheetProofHandlersParams {
@@ -62,7 +63,7 @@ export function useChoreSheetProofHandlers({
 
   const handleReviewChore = useCallback(
     async (action: 'approve' | 'reject', targetChore: Chore, reason?: string) => {
-      if (role !== 'parent') return;
+      if (!isGuardianRole(role)) return;
       if (action === 'approve' && !onApproveChore) return;
       if (action === 'reject' && !onRejectChore) return;
       setReviewError(null);

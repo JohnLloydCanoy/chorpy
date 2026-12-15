@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { ActivityIndicator, FlatList, ListRenderItem, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import { Device, Profile } from '../../types';
+import { getRoleDisplayLabel, isGuardianRole } from '../../utils/roleUtils';
 
 export const MEMBER_ROW_HEIGHT = 68;
 
@@ -52,7 +53,8 @@ const FamilyMemberRow = React.memo(function FamilyMemberRow({
 }: FamilyMemberRowProps) {
   const baseName = member.full_name?.trim() || member.email.split('@')[0] || 'Member';
   const displayName = isCurrentUser ? `${baseName} (You)` : baseName;
-  const isParent = member.role === 'parent';
+  const isParent = isGuardianRole(member.role);
+  const roleLabel = getRoleDisplayLabel(member.role);
   const isLocked = device?.lock_status === 'locked';
 
   return (
@@ -69,7 +71,7 @@ const FamilyMemberRow = React.memo(function FamilyMemberRow({
         <View style={styles.colRole}>
           <View style={[styles.badge, isParent ? styles.badgeParent : styles.badgeChild]}>
             <Text style={styles.badgeText} numberOfLines={1}>
-              {isParent ? 'Parent' : 'Child'}
+              {roleLabel}
             </Text>
           </View>
         </View>

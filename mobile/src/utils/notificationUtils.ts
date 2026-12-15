@@ -1,4 +1,5 @@
 import { Chore, UserRole } from '../types';
+import { isGuardianRole } from './roleUtils';
 import { formatCompactChoreTiming, formatScheduleTimeLabel } from './choreScheduleUtils';
 
 export type ChoreNotificationTone = 'default' | 'review' | 'success' | 'urgent';
@@ -191,7 +192,7 @@ export function buildChoreNotifications(
       Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs - createdMs >= 1000;
     const readKey = getChoreNotificationReadKey(chore);
     const assignedName = memberNameMap[chore.assigned_child_id] || 'Assigned Child';
-    const isParent = role === 'parent';
+    const isParent = isGuardianRole(role);
     const meta = resolveNotificationMeta(
       chore,
       isParent,

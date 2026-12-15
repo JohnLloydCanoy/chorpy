@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { borderRadius, colors, iconSizes, spacing, typography } from '../../theme';
 import { Profile, UserRole } from '../../types';
+import { getRoleDisplayLabel, isGuardianRole } from '../../utils/roleUtils';
 import {
   formatProfileAgeDisplay,
   formatProfilePhoneDisplay,
@@ -67,10 +68,11 @@ export const ProfileHeaderCard = React.memo(function ProfileHeaderCard({
     );
   }
 
-  const isParent = role === 'parent';
+  const isParent = isGuardianRole(role);
+  const roleLabel = getRoleDisplayLabel(role);
   const displayName =
     profile?.full_name?.trim() ||
-    (emailFallback ? emailFallback.split('@')[0] : isDemoMode ? `Demo ${isParent ? 'Parent' : 'Child'}` : 'Chorpy Member');
+    (emailFallback ? emailFallback.split('@')[0] : isDemoMode ? `Demo ${roleLabel}` : 'Chorpy Member');
   const displayEmail =
     profile?.email || emailFallback || (isDemoMode ? 'demo.preview@chorpy.app' : 'No email registered');
   const initials = getProfileInitials(displayName, displayEmail);

@@ -13,6 +13,7 @@ import {
   validateChoreSchedule,
 } from '../../utils/choreScheduleUtils';
 import { findDuplicateChores } from '../../utils/choreDedupeUtils';
+import { isGuardianRole, isParentOrCoParent } from '../../utils/roleUtils';
 import { SlideUpPage } from '../common/SlideUpPage';
 import { ChoreDetailReadOnlyBody } from './ChoreDetailReadOnlyBody';
 import { ChoreFormBody } from './ChoreFormBody';
@@ -51,7 +52,7 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
   membersError, onRetryMembers, onSubmitChore, onUpdateChore, onDeleteChore,
   onSubmitProof, onApproveChore, onRejectChore, existingChores, onCancel,
 }: AddChoreFormProps) {
-  const resolvedMode: ChoreSheetMode = role !== 'parent' || chore?.status === 'approved' ? 'view' : mode;
+  const resolvedMode: ChoreSheetMode = !isParentOrCoParent(role) || chore?.status === 'approved' ? 'view' : mode;
   const isEditMode = resolvedMode === 'edit' && Boolean(chore);
 
   const [title, setTitle] = useState(() => (isEditMode && chore ? chore.title : ''));
@@ -145,7 +146,7 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
   );
 
   const handleDelete = useCallback(async () => {
-    if (role !== 'parent' || !isEditMode || !chore || !onDeleteChore || submitting || deleting) return;
+    if (!isParentOrCoParent(role) || !isEditMode || !chore || !onDeleteChore || submitting || deleting) return;
     setSubmitError(null);
     setDeleting(true);
     try {
@@ -163,7 +164,7 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
   }, [chore, deleting, isEditMode, onCancel, onDeleteChore, role, submitting]);
 
   const handleSave = useCallback(async () => {
-    if (role !== 'parent') return;
+    if (!isParentOrCoParent(role)) return;
     if (!householdId) { setSubmitError('No household linked to your profile yet.'); return; }
     const cleanTitle = sanitizeText(title);
     const cleanDescription = sanitizeText(description);
@@ -217,6 +218,14 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
 
   const pageTitle = resolvedMode === 'view' ? 'Chore Details' : isEditMode ? 'Edit Household Chore' : 'Add Household Chore';
   const saveLabel = isEditMode ? 'Save Changes' : 'Save Chore';
+  const canReviewProof = Boolean(
+    resolvedMode === 'view' &&
+      isGuardianRole(role) &&
+      chore &&
+      (chore.proof_image_url || chore.status === 'awaiting_approval') &&
+      (onApproveChore || onRejectChore)
+  );
+
   const canSubmitProof = Boolean(
     resolvedMode === 'view' && chore && (chore.status === 'pending' || chore.status === 'rejected') && onSubmitProof
   );
@@ -244,12 +253,17 @@ export const AddChorePageContent = React.memo(function AddChorePageContent({
     <SlideUpPage visible={visible} title={pageTitle} onClose={handleCancel} disableClose={submitting || deleting || Boolean(reviewLoading)} footer={footerNode}>
       {resolvedMode === 'view' && chore ? (
         <ChoreDetailReadOnlyBody
+          role={role}
           chore={chore}
           assignedLabel={assignedLabel || 'Assigned Child'}
           pendingProof={pendingProof}
           onCapturePhoto={handleCapturePhoto}
           submitting={submitting}
           submitError={submitError}
+          onApproveChore={canReviewProof ? handleApproveChore : undefined}
+          onRejectChore={canReviewProof ? handleRejectChore : undefined}
+          reviewLoading={reviewLoading}
+          reviewError={reviewError}
         />
       ) : !householdId ? (
         <View style={styles.unlinkedContainer}>

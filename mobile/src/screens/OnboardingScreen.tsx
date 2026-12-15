@@ -7,9 +7,10 @@ import {
   OnboardingStep1Form,
   Step1FormData,
   OnboardingFamilyFork,
-  OnboardingJoinPin,
   OnboardingCreateHousehold,
 } from '../components/onboarding';
+import { JoinCircleScreen } from './JoinCircleScreen';
+import { GuardianInviteRole } from '../utils/inviteQrUtils';
 import { colors, spacing, typography } from '../theme';
 import { ChorpyCrest } from '../components/common/ChorpyCrest';
 
@@ -29,6 +30,7 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
     fullName: '', email: '', phone: '', dob: '', age: null, role: 'parent', password: '',
   });
   const [pin, setPin] = useState('');
+  const [requestedGuardianRole, setRequestedGuardianRole] = useState<GuardianInviteRole>('co_parent');
   const [householdName, setHouseholdName] = useState('');
   const [numChildren, setNumChildren] = useState(1);
   const [numCoParents, setNumCoParents] = useState(0);
@@ -119,7 +121,12 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
     }
     try {
       await registerAndLink(
-        (userId) => householdService.joinHouseholdWithPin(pin, userId),
+        (userId) =>
+          householdService.joinHouseholdWithPin(
+            pin,
+            userId,
+            step1Data.role === 'child' ? undefined : requestedGuardianRole
+          ),
         'Failed to join family. Please check the PIN and try again.'
       );
       setPinFailedAttempts(0);
@@ -163,9 +170,12 @@ export default function OnboardingScreen({ onNavigateToLogin, onDemoLogin }: Onb
           />
         )}
         {step === 'join' && (
-          <OnboardingJoinPin
+          <JoinCircleScreen
             pin={pin}
             onPinChange={(val) => { setPin(val); if (error) setError(null); }}
+            requestedRole={requestedGuardianRole}
+            onChangeRequestedRole={setRequestedGuardianRole}
+            isAdult={step1Data.role !== 'child'}
             onSubmit={handleJoinSubmit}
             onBack={() => { setError(null); setStep(step1Data.role === 'child' ? 1 : 2); }}
             loading={loading}

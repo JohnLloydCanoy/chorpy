@@ -16,7 +16,7 @@ import {
   getGuardianOverrideLockoutStatus,
   grantTemporaryOverride,
   GuardianPinLockoutError,
-  hasGuardianOverridePin,
+  syncGuardianOverridePinFromCloud,
   verifyGuardianOverridePin,
 } from '../../services/guardianOverrideService';
 import { borderRadius, colors, spacing, typography } from '../../theme';
@@ -71,7 +71,7 @@ export const ParentOverrideModal = React.memo(function ParentOverrideModal({
       setCheckingPin(true);
       try {
         const [configured, lockout] = await Promise.all([
-          hasGuardianOverridePin(householdId),
+          syncGuardianOverridePinFromCloud(householdId),
           getGuardianOverrideLockoutStatus(householdId),
         ]);
         if (active) {

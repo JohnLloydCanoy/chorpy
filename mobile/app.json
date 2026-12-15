@@ -56,7 +56,14 @@
         {
           "locationWhenInUsePermission": "Allow Chorpy to use your location for safety check-ins and Emergency SOS."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Chorpy to scan family invite QR codes."
+        }
+      ],
+      "expo-notifications"
     ],
     "extra": {
       "expoScreenTime": {

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Chore, UserRole } from '../types';
 import { normalizeToMinute } from '../utils/choreScheduleUtils';
+import { isParentOrCoParent } from '../utils/roleUtils';
 
 export type ChoreSheetMode = 'create' | 'edit' | 'view';
 
@@ -28,7 +29,7 @@ export function useChoreSheetState(role: UserRole): ChoreSheetController {
 
   const openCreate = useCallback(
     (initialDate?: Date) => {
-      if (role !== 'parent') return;
+      if (!isParentOrCoParent(role)) return;
       const validDate =
         initialDate instanceof Date && !Number.isNaN(initialDate.getTime())
           ? normalizeToMinute(initialDate)
@@ -45,7 +46,7 @@ export function useChoreSheetState(role: UserRole): ChoreSheetController {
   const openChore = useCallback(
     (chore: Chore) => {
       if (!chore || chore.id.startsWith('temp-')) return;
-      setMode(role === 'parent' && chore.status !== 'approved' ? 'edit' : 'view');
+      setMode(isParentOrCoParent(role) && chore.status !== 'approved' ? 'edit' : 'view');
       setSelectedChore(chore);
       setInitialScheduledAt(null);
       setSessionKey((prev) => prev + 1);

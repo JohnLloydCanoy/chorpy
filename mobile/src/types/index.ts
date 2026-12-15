@@ -1,4 +1,4 @@
-export type UserRole = 'parent' | 'child';
+export type UserRole = 'parent' | 'co_parent' | 'caregiver' | 'child';
 
 export type LockStatus = 'locked' | 'unlocked';
 
@@ -20,14 +20,21 @@ export interface Profile {
   date_of_birth: string | null;
   age: number | null;
   role: UserRole;
+  expo_push_token?: string | null;
   created_at: string;
 }
 
 export interface Household {
   id: string;
+  owner_id?: string | null;
   name: string;
   pairing_pin: string | null;
   pin_expires_at: string | null;
+  guardian_pin?: string | null;
+  guardian_pin_expires_at?: string | null;
+  has_override_pin?: boolean;
+  override_pin_hash?: string | null;
+  override_pin_updated_at?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   geofence_radius_meters?: number | null;

@@ -48,8 +48,12 @@ export const householdService = {
     return data as Household;
   },
 
-  // Member joins an active household using a non-expired 6-digit pairing PIN
-  async joinHouseholdWithPin(pin: string, _childUserId: string): Promise<Household> {
+  // Member joins an active household using a non-expired 6-digit pairing or guardian PIN
+  async joinHouseholdWithPin(
+    pin: string,
+    _childUserId: string,
+    requestedRole?: 'co_parent' | 'caregiver'
+  ): Promise<Household> {
     const trimmed = pin.trim();
     if (!PIN_PATTERN.test(trimmed)) {
       throw new Error('Invalid or expired Family PIN.');
@@ -57,6 +61,7 @@ export const householdService = {
 
     const { data, error } = await supabase.rpc('join_household_with_pin', {
       p_pin: trimmed,
+      p_requested_role: requestedRole ?? null,
     });
 
     const payload = data as (Household & { error?: string }) | null;
@@ -79,6 +84,15 @@ export const householdService = {
     const { data, error } = await supabase.rpc('regenerate_household_pin');
     if (error || !data) {
       throw new Error(error?.message || 'Failed to regenerate Family PIN.');
+    }
+    return data as Household;
+  },
+
+  // Parent/Co-Parent regenerates the guardian invite PIN with a fresh 30-minute TTL
+  async regenerateGuardianPin(): Promise<Household> {
+    const { data, error } = await supabase.rpc('regenerate_guardian_pin');
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to regenerate Guardian PIN.');
     }
     return data as Household;
   },
@@ -109,5 +123,18 @@ export const householdService = {
       throw new Error(error?.message || 'Failed to update household home location.');
     }
     return data as Household;
+  },
+
+  // Parent/Co-Parent saves the salted SHA-256 Guardian Override PIN hash to the household
+  async setOverridePinHash(
+    overridePinHash: string
+  ): Promise<{ has_override_pin: boolean; override_pin_updated_at: string }> {
+    const { data, error } = await supabase.rpc('set_household_override_pin_hash', {
+      p_override_pin_hash: overridePinHash,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to sync Guardian Override PIN.');
+    }
+    return data as { has_override_pin: boolean; override_pin_updated_at: string };
   },
 };

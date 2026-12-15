@@ -9,6 +9,7 @@ import {
   ScreenTimeSegment,
 } from '../../types/screenTime';
 import { buildPieRingSlices, formatMinutesLabel } from '../../utils/screenTimeUtils';
+import { isGuardianRole, isParentOrCoParent } from '../../utils/roleUtils';
 import { NativeScreenTimeReportCard } from './NativeScreenTimeReportCard';
 import {
   MemberPill,
@@ -63,7 +64,7 @@ export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
   const isOwnDevice = selectedTargetUserId === ownId;
 
   const memberOptions = useMemo<MemberPillOption[]>(() => {
-    if (role !== 'parent' || childMembers.length === 0) return [];
+    if (!isGuardianRole(role) || childMembers.length === 0) return [];
     return [
       { id: ownId, label: 'My Device' },
       ...childMembers.map((child) => ({
@@ -114,7 +115,7 @@ export const ScreenTimePieChart = React.memo(function ScreenTimePieChart({
   const showNativeReport =
     isOwnDevice && nativeModuleAvailable && nativeReportSupported && permissionState === 'granted';
 
-  const showLimitEditor = role === 'parent' && !isOwnDevice && Boolean(onUpdateDailyLimit);
+  const showLimitEditor = isParentOrCoParent(role) && !isOwnDevice && Boolean(onUpdateDailyLimit);
 
   const handleStepLimit = useCallback(
     (delta: number) => {

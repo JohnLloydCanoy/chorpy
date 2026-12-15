@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, Text, View, FlatList, TouchableOpacity, ListRenderItem } from 'react-native';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import { Chore, UserRole } from '../../types';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 import { ChoreRow, CHORE_ROW_HEIGHT } from './ChoreRow';
 
 interface ChoreTableProps {
@@ -52,7 +53,7 @@ export const ChoreTable = React.memo(function ChoreTable({
         chore={item}
         assignedLabel={memberNameMap[item.assigned_child_id] || 'Assigned Child'}
         isPendingSync={Boolean(pendingIds[item.id])}
-        canEdit={role === 'parent'}
+        canEdit={isParentOrCoParent(role)}
         onPress={onSelectChore}
       />
     ),
@@ -138,7 +139,7 @@ export const ChoreTable = React.memo(function ChoreTable({
   if (!loading && chores.length === 0) {
     const emptyBody = !hasHousehold
       ? 'No household is linked yet. Join or create a family circle in Settings first.'
-      : role === 'parent'
+      : isParentOrCoParent(role)
       ? 'Chirp! Ready to organize the household. Add your first chore to get started.'
       : 'You have no assigned chores right now. Check back soon.';
 
@@ -159,7 +160,7 @@ export const ChoreTable = React.memo(function ChoreTable({
         ) : null}
         <Text style={styles.stateTitle}>No Chores Yet</Text>
         <Text style={styles.stateBody}>{emptyBody}</Text>
-        {role === 'parent' && hasHousehold && onOpenAddChore ? (
+        {isParentOrCoParent(role) && hasHousehold && onOpenAddChore ? (
           <TouchableOpacity
             style={styles.primaryAction}
             onPress={onOpenAddChore}

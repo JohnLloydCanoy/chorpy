@@ -33,9 +33,14 @@ execute function public.enable_rls_on_new_tables();
 -- 3. Households (Family Circles)
 create table if not exists public.households (
     id uuid primary key default uuid_generate_v4(),
+    owner_id uuid,
     name text not null,
     pairing_pin varchar(6) unique,
     pin_expires_at timestamp with time zone,
+    guardian_pin varchar(6) unique,
+    guardian_pin_expires_at timestamp with time zone,
+    override_pin_hash text,
+    override_pin_updated_at timestamp with time zone,
     latitude double precision,
     longitude double precision,
     geofence_radius_meters integer not null default 150,
@@ -46,6 +51,10 @@ create index if not exists idx_households_active_pin
   on public.households (pairing_pin)
   where pairing_pin is not null;
 
+create index if not exists idx_households_active_guardian_pin
+  on public.households (guardian_pin)
+  where guardian_pin is not null;
+
 -- 4. User Profiles (Linked to Supabase Auth)
 create table if not exists public.profiles (
     id uuid primary key references auth.users on delete cascade,
@@ -55,7 +64,8 @@ create table if not exists public.profiles (
     phone_number text,
     date_of_birth date,
     age integer,
-    role text check (role in ('parent', 'child')) not null default 'child',
+    role text check (role in ('parent', 'co_parent', 'caregiver', 'child')) not null default 'child',
+    expo_push_token text,
     created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -98,6 +108,10 @@ create index if not exists idx_chores_household_scheduled
 create index if not exists idx_chores_pending_lock_at
   on public.chores (assigned_child_id, lock_at)
   where status in ('pending', 'rejected');
+
+create index if not exists idx_chores_expired_proofs
+  on public.chores (proof_expires_at)
+  where proof_image_url is not null and proof_expires_at is not null;
 
 -- 6c. Emergency SOS Panic Alerts (Life-Safety Telemetry)
 create table if not exists public.panic_alerts (
@@ -166,7 +180,7 @@ begin
   end if;
 
   if auth.uid() is not null and auth.uid() <> old.user_id then
-    if public.get_my_role() is distinct from 'parent' then
+    if not public.is_parent_or_coparent() then
       raise exception 'Only household parents can update daily screen time limits.';
     end if;
     new.total_minutes := old.total_minutes;
@@ -200,6 +214,32 @@ $$;
 revoke all on function public.get_my_role() from public;
 grant execute on function public.get_my_role() to authenticated;
 
+create or replace function public.is_my_role_guardian()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.get_my_role() in ('parent', 'co_parent', 'caregiver'), false);
+$$;
+
+revoke all on function public.is_my_role_guardian() from public;
+grant execute on function public.is_my_role_guardian() to authenticated;
+
+create or replace function public.is_parent_or_coparent()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.get_my_role() in ('parent', 'co_parent'), false);
+$$;
+
+revoke all on function public.is_parent_or_coparent() from public;
+grant execute on function public.is_parent_or_coparent() to authenticated;
+
 create or replace function public.enforce_profile_update_guard()
 returns trigger
 language plpgsql
@@ -214,7 +254,9 @@ begin
     if new.email is distinct from old.email then
       raise exception 'Profile email cannot be changed directly.';
     end if;
-    if new.role is distinct from old.role then
+    if new.role is distinct from old.role
+      and current_setting('chorpy.allow_profile_household_mutation', true) is distinct from 'on'
+    then
       raise exception 'Profile role cannot be changed directly.';
     end if;
     if new.created_at is distinct from old.created_at then
@@ -250,7 +292,7 @@ begin
     if new.child_id is distinct from old.child_id then
       raise exception 'Device owner cannot be changed.';
     end if;
-    if public.get_my_role() is distinct from 'parent'
+    if not public.is_my_role_guardian()
       and new.lock_status is distinct from old.lock_status
       and new.lock_status <> 'locked'
     then
@@ -296,14 +338,14 @@ begin
 
   if auth.uid() is not null then
     v_role := public.get_my_role();
-    if v_role is distinct from 'parent' then
+    if v_role not in ('parent', 'co_parent') then
       if new.title is distinct from old.title
         or new.description is distinct from old.description
         or new.assigned_child_id is distinct from old.assigned_child_id
         or new.scheduled_at is distinct from old.scheduled_at
         or new.lock_at is distinct from old.lock_at
         or new.lock_mode is distinct from old.lock_mode
-        or new.rejection_reason is distinct from old.rejection_reason
+        or (v_role is distinct from 'caregiver' and new.rejection_reason is distinct from old.rejection_reason)
         or new.created_at is distinct from old.created_at
       then
         raise exception 'Only parents and co-parents can edit chore details.';
@@ -547,27 +589,35 @@ as $$
 declare
   v_attempt integer;
   v_pin varchar(6);
-  v_existing_id uuid;
-  v_existing_expires timestamp with time zone;
+  v_existing public.households%rowtype;
 begin
-  for v_attempt in 1..15 loop
+  for v_attempt in 1..20 loop
     v_pin := (100000 + floor(random() * 900000)::integer)::varchar(6);
 
-    select id, pin_expires_at
-      into v_existing_id, v_existing_expires
+    select *
+      into v_existing
       from public.households
       where pairing_pin = v_pin
+         or guardian_pin = v_pin
       for update;
 
     if not found then
       return v_pin;
     end if;
 
-    if v_existing_expires is null or v_existing_expires <= now() then
+    if v_existing.pairing_pin = v_pin and (v_existing.pin_expires_at is null or v_existing.pin_expires_at <= now()) then
       update public.households
         set pairing_pin = null,
             pin_expires_at = null
-        where id = v_existing_id;
+        where id = v_existing.id;
+      return v_pin;
+    end if;
+
+    if v_existing.guardian_pin = v_pin and (v_existing.guardian_pin_expires_at is null or v_existing.guardian_pin_expires_at <= now()) then
+      update public.households
+        set guardian_pin = null,
+            guardian_pin_expires_at = null
+        where id = v_existing.id;
       return v_pin;
     end if;
   end loop;
@@ -607,8 +657,8 @@ begin
   v_valid := v_pin ~ '^\d{6}$' and exists (
     select 1
       from public.households
-      where pairing_pin = v_pin
-        and pin_expires_at > now()
+      where (pairing_pin = v_pin and pin_expires_at > now())
+         or (guardian_pin = v_pin and guardian_pin_expires_at > now())
   );
 
   if v_valid then
@@ -635,6 +685,7 @@ declare
   v_role text;
   v_name text;
   v_pin varchar(6);
+  v_guardian_pin varchar(6);
   v_now timestamp with time zone;
   v_expires timestamp with time zone;
   v_household public.households%rowtype;
@@ -649,7 +700,7 @@ begin
     from public.profiles
     where id = v_uid;
 
-  if v_role is distinct from 'parent' then
+  if v_role not in ('parent', 'co_parent') then
     raise exception 'Only parent accounts can create a household.';
   end if;
 
@@ -659,11 +710,12 @@ begin
   end if;
 
   v_pin := public.allocate_household_pin();
+  v_guardian_pin := public.allocate_household_pin();
   v_now := now();
   v_expires := v_now + interval '30 minutes';
 
-  insert into public.households (name, pairing_pin, pin_expires_at)
-  values (v_name, v_pin, v_expires)
+  insert into public.households (owner_id, name, pairing_pin, pin_expires_at, guardian_pin, guardian_pin_expires_at)
+  values (v_uid, v_name, v_pin, v_expires, v_guardian_pin, v_expires)
   returning * into v_household;
 
   perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
@@ -674,9 +726,15 @@ begin
 
   return jsonb_build_object(
     'id', v_household.id,
+    'owner_id', v_household.owner_id,
     'name', v_household.name,
     'pairing_pin', v_household.pairing_pin,
     'pin_expires_at', v_household.pin_expires_at,
+    'guardian_pin', v_household.guardian_pin,
+    'guardian_pin_expires_at', v_household.guardian_pin_expires_at,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
     'created_at', v_household.created_at,
     'server_now', v_now
   );
@@ -711,7 +769,7 @@ begin
     from public.profiles
     where id = v_uid;
 
-  if v_role is distinct from 'parent' then
+  if v_role not in ('parent', 'co_parent') then
     raise exception 'Only parent accounts can regenerate the Family PIN.';
   end if;
 
@@ -735,9 +793,15 @@ begin
 
   return jsonb_build_object(
     'id', v_household.id,
+    'owner_id', v_household.owner_id,
     'name', v_household.name,
     'pairing_pin', v_household.pairing_pin,
     'pin_expires_at', v_household.pin_expires_at,
+    'guardian_pin', v_household.guardian_pin,
+    'guardian_pin_expires_at', v_household.guardian_pin_expires_at,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
     'created_at', v_household.created_at,
     'server_now', v_now
   );
@@ -747,7 +811,7 @@ $$;
 revoke all on function public.regenerate_household_pin() from public;
 grant execute on function public.regenerate_household_pin() to authenticated;
 
-create or replace function public.join_household_with_pin(p_pin text)
+create or replace function public.regenerate_guardian_pin()
 returns jsonb
 language plpgsql
 security definer
@@ -756,11 +820,83 @@ as $$
 declare
   v_uid uuid;
   v_role text;
+  v_household_id uuid;
+  v_pin varchar(6);
+  v_now timestamp with time zone;
+  v_expires timestamp with time zone;
+  v_household public.households%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  select role, household_id
+    into v_role, v_household_id
+    from public.profiles
+    where id = v_uid;
+
+  if v_role not in ('parent', 'co_parent') then
+    raise exception 'Only parent accounts can regenerate the Guardian PIN.';
+  end if;
+
+  if v_household_id is null then
+    raise exception 'No household is linked to your profile.';
+  end if;
+
+  v_pin := public.allocate_household_pin();
+  v_now := now();
+  v_expires := v_now + interval '30 minutes';
+
+  update public.households
+    set guardian_pin = v_pin,
+        guardian_pin_expires_at = v_expires
+    where id = v_household_id
+    returning * into v_household;
+
+  if not found then
+    raise exception 'Household not found.';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_household.id,
+    'owner_id', v_household.owner_id,
+    'name', v_household.name,
+    'pairing_pin', v_household.pairing_pin,
+    'pin_expires_at', v_household.pin_expires_at,
+    'guardian_pin', v_household.guardian_pin,
+    'guardian_pin_expires_at', v_household.guardian_pin_expires_at,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
+    'created_at', v_household.created_at,
+    'server_now', v_now
+  );
+end;
+$$;
+
+revoke all on function public.regenerate_guardian_pin() from public;
+grant execute on function public.regenerate_guardian_pin() to authenticated;
+
+create or replace function public.join_household_with_pin(
+  p_pin text,
+  p_requested_role text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_role text;
+  v_target_role text;
   v_pin text;
   v_bucket text;
   v_locked_until timestamp with time zone;
   v_wait integer;
   v_attempts integer;
+  v_matched_guardian boolean := false;
   v_household public.households%rowtype;
 begin
   v_uid := auth.uid();
@@ -797,11 +933,22 @@ begin
   select *
     into v_household
     from public.households
-    where pairing_pin = v_pin
-      and pin_expires_at > now()
+    where guardian_pin = v_pin
+      and guardian_pin_expires_at > now()
     limit 1;
 
-  if not found then
+  if found then
+    v_matched_guardian := true;
+  else
+    select *
+      into v_household
+      from public.households
+      where pairing_pin = v_pin
+        and pin_expires_at > now()
+      limit 1;
+  end if;
+
+  if v_household.id is null then
     v_attempts := public.record_pin_failure(v_bucket);
     if v_attempts >= 5 then
       return jsonb_build_object(
@@ -822,17 +969,33 @@ begin
     from public.profiles
     where id = v_uid;
 
+  if v_matched_guardian then
+    v_target_role := case
+      when p_requested_role in ('co_parent', 'caregiver') then p_requested_role
+      else 'co_parent'
+    end;
+  else
+    v_target_role := 'child';
+  end if;
+
   perform set_config('chorpy.allow_profile_household_mutation', 'on', true);
   update public.profiles
-    set household_id = v_household.id
+    set household_id = v_household.id,
+        role = v_target_role
     where id = v_uid;
   perform set_config('chorpy.allow_profile_household_mutation', 'off', true);
 
   return jsonb_build_object(
     'id', v_household.id,
+    'owner_id', v_household.owner_id,
     'name', v_household.name,
-    'pairing_pin', case when v_role = 'parent' then v_household.pairing_pin else null end,
-    'pin_expires_at', case when v_role = 'parent' then v_household.pin_expires_at else null end,
+    'pairing_pin', case when v_target_role in ('parent', 'co_parent') then v_household.pairing_pin else null end,
+    'pin_expires_at', case when v_target_role in ('parent', 'co_parent') then v_household.pin_expires_at else null end,
+    'guardian_pin', case when v_target_role in ('parent', 'co_parent') then v_household.guardian_pin else null end,
+    'guardian_pin_expires_at', case when v_target_role in ('parent', 'co_parent') then v_household.guardian_pin_expires_at else null end,
+    'latitude', v_household.latitude,
+    'longitude', v_household.longitude,
+    'geofence_radius_meters', v_household.geofence_radius_meters,
     'created_at', v_household.created_at,
     'server_now', now()
   );
@@ -840,7 +1003,8 @@ end;
 $$;
 
 revoke all on function public.join_household_with_pin(text) from public;
-grant execute on function public.join_household_with_pin(text) to authenticated;
+revoke all on function public.join_household_with_pin(text, text) from public;
+grant execute on function public.join_household_with_pin(text, text) to authenticated;
 
 create or replace function public.get_my_household()
 returns jsonb
@@ -879,9 +1043,15 @@ begin
 
   return jsonb_build_object(
     'id', v_household.id,
+    'owner_id', v_household.owner_id,
     'name', v_household.name,
-    'pairing_pin', case when v_role = 'parent' then v_household.pairing_pin else null end,
-    'pin_expires_at', case when v_role = 'parent' then v_household.pin_expires_at else null end,
+    'pairing_pin', case when v_role in ('parent', 'co_parent') then v_household.pairing_pin else null end,
+    'pin_expires_at', case when v_role in ('parent', 'co_parent') then v_household.pin_expires_at else null end,
+    'guardian_pin', case when v_role in ('parent', 'co_parent') then v_household.guardian_pin else null end,
+    'guardian_pin_expires_at', case when v_role in ('parent', 'co_parent') then v_household.guardian_pin_expires_at else null end,
+    'has_override_pin', (v_household.override_pin_hash is not null),
+    'override_pin_hash', v_household.override_pin_hash,
+    'override_pin_updated_at', v_household.override_pin_updated_at,
     'latitude', v_household.latitude,
     'longitude', v_household.longitude,
     'geofence_radius_meters', v_household.geofence_radius_meters,
@@ -893,6 +1063,63 @@ $$;
 
 revoke all on function public.get_my_household() from public;
 grant execute on function public.get_my_household() to authenticated;
+
+create or replace function public.set_household_override_pin_hash(
+  p_override_pin_hash text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_household_id uuid;
+  v_updated_at timestamp with time zone;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  if not public.is_parent_or_coparent() then
+    raise exception 'Only parents and co-parents can update the Guardian Override PIN.';
+  end if;
+
+  select household_id
+    into v_household_id
+    from public.profiles
+    where id = v_uid;
+
+  if v_household_id is null then
+    raise exception 'No household linked to this profile.';
+  end if;
+
+  if p_override_pin_hash is null
+     or p_override_pin_hash !~ '^sha256-v1:[0-9a-f]{32}:[0-9a-f]{64}$'
+  then
+    raise exception 'Invalid Guardian Override PIN hash format.';
+  end if;
+
+  update public.households
+    set override_pin_hash = p_override_pin_hash,
+        override_pin_updated_at = timezone('utc'::text, now())
+    where id = v_household_id
+    returning override_pin_updated_at into v_updated_at;
+
+  if not found then
+    raise exception 'Household not found.';
+  end if;
+
+  return jsonb_build_object(
+    'has_override_pin', true,
+    'override_pin_updated_at', v_updated_at
+  );
+end;
+$$;
+
+revoke all on function public.set_household_override_pin_hash(text) from public;
+grant execute on function public.set_household_override_pin_hash(text) to authenticated;
 
 create or replace function public.update_household_location(
   p_latitude double precision,
@@ -921,7 +1148,7 @@ begin
     from public.profiles
     where id = v_uid;
 
-  if v_role is distinct from 'parent' then
+  if v_role not in ('parent', 'co_parent') then
     raise exception 'Only parent accounts can update household location.';
   end if;
 
@@ -945,9 +1172,12 @@ begin
 
   return jsonb_build_object(
     'id', v_household.id,
+    'owner_id', v_household.owner_id,
     'name', v_household.name,
     'pairing_pin', v_household.pairing_pin,
     'pin_expires_at', v_household.pin_expires_at,
+    'guardian_pin', v_household.guardian_pin,
+    'guardian_pin_expires_at', v_household.guardian_pin_expires_at,
     'latitude', v_household.latitude,
     'longitude', v_household.longitude,
     'geofence_radius_meters', v_household.geofence_radius_meters,
@@ -1032,7 +1262,7 @@ create policy "Allow household members to read household chores"
     household_id is not null
     and household_id = public.get_my_household_id()
     and (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       or assigned_child_id = auth.uid()
     )
   );
@@ -1043,7 +1273,7 @@ create policy "Allow household parents to insert chores"
   on public.chores for insert
   to authenticated
   with check (
-    public.get_my_role() = 'parent'
+    public.is_parent_or_coparent()
     and household_id = public.get_my_household_id()
     and exists (
       select 1
@@ -1060,11 +1290,11 @@ create policy "Allow household parents to update chores"
   on public.chores for update
   to authenticated
   using (
-    public.get_my_role() = 'parent'
+    public.is_my_role_guardian()
     and household_id = public.get_my_household_id()
   )
   with check (
-    public.get_my_role() = 'parent'
+    public.is_my_role_guardian()
     and household_id = public.get_my_household_id()
     and exists (
       select 1
@@ -1098,7 +1328,7 @@ create policy "Allow household parents to delete chores"
   on public.chores for delete
   to authenticated
   using (
-    public.get_my_role() = 'parent'
+    public.is_parent_or_coparent()
     and household_id is not null
     and household_id = public.get_my_household_id()
   );
@@ -1111,7 +1341,7 @@ create policy "Allow household members to read devices"
   using (
     child_id = auth.uid()
     or (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       and exists (
         select 1
         from public.profiles p
@@ -1129,7 +1359,7 @@ create policy "Allow child or household parent to update devices"
   using (
     child_id = auth.uid()
     or (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       and exists (
         select 1
         from public.profiles p
@@ -1141,7 +1371,7 @@ create policy "Allow child or household parent to update devices"
   with check (
     child_id = auth.uid()
     or (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       and exists (
         select 1
         from public.profiles p
@@ -1167,7 +1397,7 @@ create policy "Allow household parents or owner to read screen time summaries"
     or (
       household_id is not null
       and household_id = public.get_my_household_id()
-      and public.get_my_role() = 'parent'
+      and public.is_my_role_guardian()
     )
   );
 
@@ -1186,7 +1416,7 @@ create policy "Allow household parent to insert child screen time limit"
   on public.screen_time_summaries for insert
   to authenticated
   with check (
-    public.get_my_role() = 'parent'
+    public.is_parent_or_coparent()
     and household_id is not null
     and household_id = public.get_my_household_id()
     and exists (
@@ -1216,12 +1446,12 @@ create policy "Allow household parent to update child screen time limit"
   on public.screen_time_summaries for update
   to authenticated
   using (
-    public.get_my_role() = 'parent'
+    public.is_parent_or_coparent()
     and household_id is not null
     and household_id = public.get_my_household_id()
   )
   with check (
-    public.get_my_role() = 'parent'
+    public.is_parent_or_coparent()
     and household_id is not null
     and household_id = public.get_my_household_id()
   );
@@ -1250,11 +1480,11 @@ create policy "Allow household parent to acknowledge panic alerts"
   on public.panic_alerts for update
   to authenticated
   using (
-    public.get_my_role() = 'parent'
+    public.is_my_role_guardian()
     and household_id = public.get_my_household_id()
   )
   with check (
-    public.get_my_role() = 'parent'
+    public.is_my_role_guardian()
     and household_id = public.get_my_household_id()
   );
 
@@ -1281,7 +1511,7 @@ create policy "Allow household members to read chore proofs"
     bucket_id = 'chore-proofs'
     and (storage.foldername(name))[1] = public.get_my_household_id()::text
     and (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       or exists (
         select 1
         from public.chores c
@@ -1317,7 +1547,7 @@ create policy "Allow household parent or uploader to delete chore proofs"
     bucket_id = 'chore-proofs'
     and (storage.foldername(name))[1] = public.get_my_household_id()::text
     and (
-      public.get_my_role() = 'parent'
+      public.is_my_role_guardian()
       or owner = auth.uid()
     )
   );

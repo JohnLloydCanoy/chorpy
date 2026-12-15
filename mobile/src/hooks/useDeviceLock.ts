@@ -3,7 +3,10 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { readLastKnownLockState, writeLastKnownLockState } from '../services/deviceLockStorage';
 import { deviceService } from '../services/deviceService';
-import { getActiveOverrideUntilMs } from '../services/guardianOverrideService';
+import {
+  getActiveOverrideUntilMs,
+  syncGuardianOverridePinFromCloud,
+} from '../services/guardianOverrideService';
 import {
   getDeviceProtectionStatus,
   setAppForegroundVisibility,
@@ -108,6 +111,9 @@ export function useDeviceLock({
         getDeviceProtectionStatus(role),
         householdId ? getActiveOverrideUntilMs(householdId) : Promise.resolve(0),
       ]);
+      if (householdId) {
+        void syncGuardianOverridePinFromCloud(householdId);
+      }
 
       if (isMountedRef.current) {
         setNowTickMs(Date.now());

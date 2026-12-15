@@ -5,6 +5,7 @@ import { borderRadius, colors, spacing, typography } from '../../theme';
 import { Chore, PendingChoreProof, UserRole } from '../../types';
 import { getChoreProofRemainingLabel } from '../../services/choreProofStorageService';
 import { compressChoreProofPhoto } from '../../utils/choreProofCompression';
+import { isGuardianRole } from '../../utils/roleUtils';
 import { ChoreProofPreview } from './ChoreProofPreview';
 
 export interface ChoreProofSectionProps {
@@ -37,8 +38,9 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   const [showRejectComposer, setShowRejectComposer] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
+  const isGuardian = isGuardianRole(role);
   const shouldLoadSigned = Boolean(
-    chore.proof_image_url && (role === 'parent' || chore.status === 'awaiting_approval')
+    chore.proof_image_url && (isGuardian || chore.status === 'awaiting_approval')
   );
   const ttlLabel = getChoreProofRemainingLabel(chore.proof_expires_at);
 
@@ -101,7 +103,7 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
     }
   }, [chore, onRejectChore, rejectReason, reviewLoading, submitting]);
 
-  if (role === 'parent' && !chore.proof_image_url && chore.status !== 'awaiting_approval') {
+  if (isGuardian && !chore.proof_image_url && chore.status !== 'awaiting_approval') {
     return null;
   }
 
@@ -111,7 +113,7 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionLabel}>{role === 'parent' ? 'Photo Proof Review' : 'Photo Proof'}</Text>
+        <Text style={styles.sectionLabel}>{isGuardian ? 'Photo Proof Review' : 'Photo Proof'}</Text>
         {ttlLabel && shouldLoadSigned ? (
           <View style={styles.ttlBadge}>
             <Text style={styles.ttlBadgeText}>{ttlLabel}</Text>
@@ -180,7 +182,7 @@ export const ChoreProofSection = React.memo(function ChoreProofSection({
         </View>
       ) : null}
 
-      {role === 'parent' ? (
+      {isGuardian ? (
         <View style={styles.captureBlock}>
           <ChoreProofPreview
             proofImageUrl={chore.proof_image_url}

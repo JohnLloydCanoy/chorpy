@@ -1,17 +1,22 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { borderRadius, colors, spacing, typography } from '../../theme';
-import { Chore, ChoreLockMode, PendingChoreProof } from '../../types';
+import { Chore, ChoreLockMode, PendingChoreProof, UserRole } from '../../types';
 import { CHORE_STATUS_LABELS, formatEventDateTime } from '../calendar/calendarUtils';
 import { ChoreProofSection } from './ChoreProofSection';
 
 export interface ChoreDetailReadOnlyBodyProps {
+  role?: UserRole;
   chore: Chore;
   assignedLabel: string;
   pendingProof?: PendingChoreProof | null;
   onCapturePhoto?: (proof: PendingChoreProof) => void;
   submitting?: boolean;
   submitError?: string | null;
+  onApproveChore?: (chore: Chore) => Promise<void>;
+  onRejectChore?: (chore: Chore, reason?: string) => Promise<void>;
+  reviewLoading?: 'approve' | 'reject' | null;
+  reviewError?: string | null;
 }
 
 const LOCK_MODE_LABELS: Record<ChoreLockMode, string> = {
@@ -32,12 +37,17 @@ function parseValidDate(iso?: string | null, fallbackIso?: string): Date {
  * Contains zero editable inputs or mutation actions (backed by fail-closed RLS).
  */
 export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBody({
+  role = 'child',
   chore,
   assignedLabel,
   pendingProof,
   onCapturePhoto,
   submitting = false,
   submitError,
+  onApproveChore,
+  onRejectChore,
+  reviewLoading,
+  reviewError,
 }: ChoreDetailReadOnlyBodyProps) {
   const scheduledDate = parseValidDate(chore.scheduled_at, chore.created_at);
   const lockDate = parseValidDate(chore.lock_at, chore.scheduled_at || chore.created_at);
@@ -118,12 +128,16 @@ export const ChoreDetailReadOnlyBody = React.memo(function ChoreDetailReadOnlyBo
 
         {!isApproved ? (
           <ChoreProofSection
-            role="child"
+            role={role}
             chore={chore}
             pendingProof={pendingProof}
             onCapturePhoto={onCapturePhoto}
             submitting={submitting}
             submitError={submitError}
+            onApproveChore={onApproveChore}
+            onRejectChore={onRejectChore}
+            reviewLoading={reviewLoading}
+            reviewError={reviewError}
           />
         ) : null}
 

@@ -5,6 +5,7 @@ import { screenTimeService } from '../services/screenTimeService';
 import { Profile, UserRole } from '../types';
 import { DailyScreenTimeSummary, ScreenTimePermissionState } from '../types/screenTime';
 import { getLocalIsoDate } from '../utils/screenTimeUtils';
+import { isGuardianRole, isParentOrCoParent } from '../utils/roleUtils';
 
 export interface UseScreenTimeOptions {
   role?: UserRole;
@@ -76,7 +77,7 @@ export function useScreenTime(options: UseScreenTimeOptions = {}) {
   }, [effectiveUserId]);
 
   const syncHouseholdSummaries = useCallback(async () => {
-    if (effectiveRole !== 'parent' || !effectiveHouseholdId) return;
+    if (!isGuardianRole(effectiveRole) || !effectiveHouseholdId) return;
     try {
       const rows = await screenTimeService.fetchHouseholdScreenTimeSummaries(
         effectiveHouseholdId,
@@ -115,7 +116,7 @@ export function useScreenTime(options: UseScreenTimeOptions = {}) {
         let cloudRows: DailyScreenTimeSummary[] = [];
         let cloudError: string | null = result.syncError;
 
-        if (effectiveRole === 'parent' && effectiveHouseholdId) {
+        if (isGuardianRole(effectiveRole) && effectiveHouseholdId) {
           try {
             cloudRows = await screenTimeService.fetchHouseholdScreenTimeSummaries(
               effectiveHouseholdId,
@@ -191,7 +192,7 @@ export function useScreenTime(options: UseScreenTimeOptions = {}) {
   }, [runTracking]);
 
   useEffect(() => {
-    if (effectiveRole === 'parent' && effectiveHouseholdId) {
+    if (isGuardianRole(effectiveRole) && effectiveHouseholdId) {
       return screenTimeService.subscribeToHouseholdScreenTime(effectiveHouseholdId, () => {
         void syncHouseholdSummaries();
       });
@@ -206,7 +207,7 @@ export function useScreenTime(options: UseScreenTimeOptions = {}) {
 
   const updateChildDailyLimit = useCallback(
     async (childId: string, nextMinutes: number) => {
-      if (effectiveRole !== 'parent' || !effectiveHouseholdId || !childId) return;
+      if (!isParentOrCoParent(effectiveRole) || !effectiveHouseholdId || !childId) return;
       const clamped = Math.max(15, Math.min(1440, Math.round(nextMinutes)));
       const previousSummary = summariesRef.current[childId];
       const summaryDate = previousSummary?.summaryDate ?? getLocalIsoDate();
@@ -285,7 +286,7 @@ export function useScreenTime(options: UseScreenTimeOptions = {}) {
 
   const resolvedTargetUserId = useMemo(() => {
     const ownKey = effectiveUserId ?? 'demo';
-    if (effectiveRole !== 'parent') return ownKey;
+    if (!isGuardianRole(effectiveRole)) return ownKey;
     if (!selectedTargetUserId) return ownKey;
     const isKnownChild = options.childMembers?.some((c) => c.id === selectedTargetUserId);
     if (selectedTargetUserId === ownKey || isKnownChild) {

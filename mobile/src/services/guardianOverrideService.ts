@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { householdService } from './householdService';
 
 interface GuardianOverrideRecord {
   salt: string;
@@ -37,6 +38,20 @@ const MAX_OVERRIDE_MINUTES = 120;
 const HASH_ROUNDS = 256;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 60 * 1000;
+const CLOUD_HASH_PATTERN = /^sha256-v1:([0-9a-f]{32}):([0-9a-f]{64})$/;
+
+export function serializeOverridePinHash(salt: string, hash: string): string {
+  return `sha256-v1:${salt}:${hash}`;
+}
+
+export function parseOverridePinHash(
+  serialized?: string | null
+): { salt: string; hash: string } | null {
+  if (!serialized) return null;
+  const match = CLOUD_HASH_PATTERN.exec(serialized.trim());
+  if (!match) return null;
+  return { salt: match[1], hash: match[2] };
+}
 
 function getLegacyKey(householdId: string): string {
   return `${LEGACY_PREFIX}:${householdId.trim()}`;
@@ -210,6 +225,7 @@ export async function saveGuardianOverridePin(householdId: string, rawPin: strin
   const existing = await readRecord(cleanId);
   const salt = await generateSaltAsync();
   const hash = await hashGuardianPinAsync(pin, salt);
+  await householdService.setOverridePinHash(serializeOverridePinHash(salt, hash));
   await writeRecord(cleanId, {
     salt,
     hash,
@@ -218,6 +234,42 @@ export async function saveGuardianOverridePin(householdId: string, rawPin: strin
     failedAttempts: 0,
     lockedUntilMs: 0,
   });
+}
+
+export async function syncGuardianOverridePinFromCloud(householdId: string): Promise<boolean> {
+  const cleanId = householdId.trim();
+  if (!cleanId) return false;
+  try {
+    const household = await householdService.getMyHousehold();
+    if (household && household.id === cleanId) {
+      const parsed = parseOverridePinHash(household.override_pin_hash);
+      if (parsed) {
+        const existing = await readRecord(cleanId);
+        if (
+          !existing ||
+          existing.salt !== parsed.salt ||
+          existing.hash !== parsed.hash ||
+          existing.version !== 'sha256-v1'
+        ) {
+          await writeRecord(cleanId, {
+            salt: parsed.salt,
+            hash: parsed.hash,
+            overrideUntilMs: existing?.overrideUntilMs ?? 0,
+            version: 'sha256-v1',
+            failedAttempts: existing?.failedAttempts ?? 0,
+            lockedUntilMs: existing?.lockedUntilMs ?? 0,
+          });
+        }
+        return true;
+      }
+      if (household.has_override_pin === false) {
+        return hasGuardianOverridePin(cleanId);
+      }
+    }
+  } catch {
+    // Fall back to local SecureStore cache when offline
+  }
+  return hasGuardianOverridePin(cleanId);
 }
 
 export async function verifyGuardianOverridePin(householdId: string, rawPin: string): Promise<boolean> {

@@ -8,6 +8,7 @@ import { CreateChoreParams, UpdateChoreParams } from '../services/choreService';
 import { useHouseholdChoreData } from '../hooks/useHouseholdChoreData';
 import { useChoreSheetState } from '../hooks/useChoreSheetState';
 import { useScreenTime } from '../hooks/useScreenTime';
+import { isGuardianRole, isParentOrCoParent } from '../utils/roleUtils';
 import { ChoreCalendarView } from '../components/calendar/ChoreCalendarView';
 import { FamilyMapView } from '../components/home/FamilyMapView';
 import { FloatingAddButton } from '../components/common/FloatingAddButton';
@@ -122,10 +123,10 @@ export default function HomeScreen({ role }: HomeScreenProps) {
 
   const headerTitle =
     activeView === 'home'
-      ? effectiveRole === 'parent'
+      ? isGuardianRole(effectiveRole)
         ? 'Screen Time'
         : 'My Screen Time'
-      : effectiveRole === 'parent'
+      : isGuardianRole(effectiveRole)
       ? 'Household Calendar'
       : 'My Chore Calendar';
 
@@ -175,7 +176,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
               isPartial={screenTime.isPartial}
               onRequestPermission={screenTime.requestPermission}
               onRetry={screenTime.refreshScreenTime}
-              onUpdateDailyLimit={effectiveRole === 'parent' ? screenTime.updateChildDailyLimit : undefined}
+              onUpdateDailyLimit={isParentOrCoParent(effectiveRole) ? screenTime.updateChildDailyLimit : undefined}
               limitSaving={screenTime.limitSaving}
               limitError={screenTime.limitError}
             />
@@ -192,7 +193,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
               hasHousehold={hasHousehold}
               onRetry={refetch}
               onDismissMutationError={clearMutationError}
-              onOpenAddChore={effectiveRole === 'parent' ? openCreate : undefined}
+              onOpenAddChore={isParentOrCoParent(effectiveRole) ? openCreate : undefined}
               onSelectChore={openChore}
             />
           )}
@@ -201,7 +202,7 @@ export default function HomeScreen({ role }: HomeScreenProps) {
 
       <HomeFloatingSwitch activeView={activeView} onSelectView={setActiveView} />
 
-      {effectiveRole === 'parent' && !isOpen ? (
+      {isParentOrCoParent(effectiveRole) && !isOpen ? (
         <FloatingAddButton
           onPress={handleOpenAddButton}
           accessibilityLabel="Add a new chore"
@@ -223,12 +224,12 @@ export default function HomeScreen({ role }: HomeScreenProps) {
         membersLoading={membersLoading}
         membersError={membersError}
         onRetryMembers={refetchMembers}
-        onSubmitChore={effectiveRole === 'parent' ? handleSubmitChore : undefined}
-        onUpdateChore={effectiveRole === 'parent' ? handleUpdateChore : undefined}
-        onDeleteChore={effectiveRole === 'parent' ? handleDeleteChore : undefined}
+        onSubmitChore={isParentOrCoParent(effectiveRole) ? handleSubmitChore : undefined}
+        onUpdateChore={isParentOrCoParent(effectiveRole) ? handleUpdateChore : undefined}
+        onDeleteChore={isParentOrCoParent(effectiveRole) ? handleDeleteChore : undefined}
         onSubmitProof={effectiveRole === 'child' ? handleSubmitProof : undefined}
-        onApproveChore={effectiveRole === 'parent' ? handleApproveChore : undefined}
-        onRejectChore={effectiveRole === 'parent' ? handleRejectChore : undefined}
+        onApproveChore={isGuardianRole(effectiveRole) ? handleApproveChore : undefined}
+        onRejectChore={isGuardianRole(effectiveRole) ? handleRejectChore : undefined}
         existingChores={visibleChores}
         onCancel={closeSheet}
       />

@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCountdown, useHouseholdPin } from '../../hooks/useHouseholdPin';
 import { borderRadius, colors, spacing, typography } from '../../theme';
 import { UserRole } from '../../types';
+import { buildInviteQrPayload, InviteType } from '../../utils/inviteQrUtils';
+import { isParentOrCoParent } from '../../utils/roleUtils';
 import { ALL_SAFE_AREA_EDGES, getSafeAreaEdgePadding } from '../../utils/statusBarLayout';
+import { QrCodeSvg } from '../common/QrCodeSvg';
 
 interface InviteFamilyModalProps {
   visible: boolean;
@@ -19,6 +22,7 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
   role,
   onClose,
 }: InviteFamilyModalProps) {
+  const [inviteTab, setInviteTab] = useState<InviteType>('child');
   const {
     activeHousehold,
     loadError,
@@ -27,9 +31,14 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
     hasActivePin,
     isRegenerating,
     isRegenerateDisabled,
+    guardianRemainingSeconds,
+    hasActiveGuardianPin,
+    isRegeneratingGuardian,
+    isRegenerateGuardianDisabled,
     actionError,
     loadHousehold,
     handleRegenerate,
+    handleRegenerateGuardian,
   } = useHouseholdPin(householdId, role);
 
   useEffect(() => {
@@ -50,22 +59,48 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
     [insets]
   );
 
-  const handleClose = useCallback(() => {
-    if (isRegenerating) return;
-    onClose();
-  }, [isRegenerating, onClose]);
+  const canManageInvites = isParentOrCoParent(role);
+  const busy = isRegenerating || isRegeneratingGuardian;
+  const activeIsChild = inviteTab === 'child';
+  const currentPin = activeIsChild ? activeHousehold?.pairing_pin : activeHousehold?.guardian_pin;
+  const currentActive = activeIsChild ? hasActivePin : hasActiveGuardianPin;
+  const currentSeconds = activeIsChild ? remainingSeconds : guardianRemainingSeconds;
+  const currentBusy = activeIsChild ? isRegenerating : isRegeneratingGuardian;
+  const currentRegenerateDisabled = activeIsChild ? isRegenerateDisabled : isRegenerateGuardianDisabled;
+  const onRegenerateCurrent = activeIsChild ? handleRegenerate : handleRegenerateGuardian;
 
-  const isParent = role === 'parent';
-  const showPopulated = !(loading && !activeHousehold) && !(loadError && !activeHousehold) && Boolean(householdId && activeHousehold);
-  const pinDisplay = isRegenerating ? 'Generating...' : hasActivePin ? activeHousehold?.pairing_pin ?? 'Expired' : 'Expired';
-  const validityDisplay = isRegenerating
+  const handleClose = useCallback(() => {
+    if (busy) return;
+    onClose();
+  }, [busy, onClose]);
+
+  const handleShareInvite = useCallback(() => {
+    if (!activeHousehold || !currentPin) return;
+    const roleLabel = activeIsChild ? 'Child' : 'Co-Parent / Caregiver';
+    void Share.share({
+      message: `Join "${activeHousehold.name}" on Chorpy as ${roleLabel} using PIN: ${currentPin} (valid for ${formatCountdown(currentSeconds)}).`,
+    }).catch(() => {});
+  }, [activeHousehold, activeIsChild, currentPin, currentSeconds]);
+
+  const showPopulated =
+    !(loading && !activeHousehold) &&
+    !(loadError && !activeHousehold) &&
+    Boolean(householdId && activeHousehold);
+
+  const pinDisplay = currentBusy ? 'Generating...' : currentActive ? currentPin ?? 'Expired' : 'Expired';
+  const validityDisplay = currentBusy
     ? 'Issuing 30:00 window...'
-    : hasActivePin
-      ? `${formatCountdown(remainingSeconds)} remaining`
-      : 'Expired — Regenerate to invite';
-  const regenerateLabel = hasActivePin
-    ? `Regenerate in ${formatCountdown(remainingSeconds)}`
+    : currentActive
+    ? `${formatCountdown(currentSeconds)} remaining`
+    : 'Expired — Regenerate to invite';
+  const regenerateLabel = currentActive
+    ? `Regenerate in ${formatCountdown(currentSeconds)}`
     : 'Regenerate PIN';
+
+  const qrValue =
+    canManageInvites && currentActive && currentPin
+      ? buildInviteQrPayload({ type: inviteTab, pin: currentPin })
+      : null;
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={handleClose}>
@@ -86,13 +121,7 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
                 <View style={styles.errorBox}>
                   <Text style={styles.errorText}>{loadError}</Text>
                 </View>
-                <TouchableOpacity
-                  style={styles.retryButton}
-                  onPress={loadHousehold}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading household details"
-                >
+                <TouchableOpacity style={styles.retryButton} onPress={loadHousehold} activeOpacity={0.8}>
                   <Text style={styles.retryButtonText}>Retry</Text>
                 </TouchableOpacity>
               </View>
@@ -102,43 +131,63 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
                 <Text style={styles.stateText}>
                   Join or create a family circle during onboarding to invite family members.
                 </Text>
-                {householdId ? (
-                  <TouchableOpacity
-                    style={styles.retryButton}
-                    onPress={loadHousehold}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Refresh household circle status"
-                  >
-                    <Text style={styles.retryButtonText}>Refresh Status</Text>
-                  </TouchableOpacity>
-                ) : null}
               </View>
             ) : (
-              <View>
+              <View style={styles.bodyContent}>
+                {canManageInvites ? (
+                  <View style={styles.tabRow}>
+                    <TouchableOpacity
+                      style={[styles.tabChip, activeIsChild && styles.tabChipActive]}
+                      onPress={() => setInviteTab('child')}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: activeIsChild }}
+                    >
+                      <Text style={[styles.tabText, activeIsChild && styles.tabTextActive]}>Child PIN</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.tabChip, !activeIsChild && styles.tabChipActive]}
+                      onPress={() => setInviteTab('guardian')}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: !activeIsChild }}
+                    >
+                      <Text style={[styles.tabText, !activeIsChild && styles.tabTextActive]}>Guardian PIN</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Family Name</Text>
                   <Text style={styles.infoValue} numberOfLines={1}>{activeHousehold.name}</Text>
                 </View>
 
                 <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Pairing PIN</Text>
-                  {isParent ? (
-                    <Text style={hasActivePin || isRegenerating ? styles.pinValue : styles.pinExpiredBadge}>
+                  <Text style={styles.infoLabel}>{activeIsChild ? 'Child PIN' : 'Guardian PIN'}</Text>
+                  {canManageInvites ? (
+                    <Text style={currentActive || currentBusy ? styles.pinValue : styles.pinExpiredBadge}>
                       {pinDisplay}
                     </Text>
                   ) : (
-                    <Text style={styles.mutedBadge}>Parent Only</Text>
+                    <Text style={styles.mutedBadge}>Parent / Co-Parent Only</Text>
                   )}
                 </View>
 
-                {isParent ? (
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>PIN Validity</Text>
-                    <Text style={hasActivePin ? styles.countdownText : styles.expiredText}>
-                      {validityDisplay}
-                    </Text>
-                  </View>
+                {canManageInvites ? (
+                  <>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>PIN Validity</Text>
+                      <Text style={currentActive ? styles.countdownText : styles.expiredText}>
+                        {validityDisplay}
+                      </Text>
+                    </View>
+                    {qrValue ? (
+                      <View style={styles.qrBlock}>
+                        <QrCodeSvg value={qrValue} size={136} />
+                        <TouchableOpacity style={styles.shareBtn} onPress={handleShareInvite} activeOpacity={0.85}>
+                          <Text style={styles.shareBtnText}>Share Invite PIN</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </>
                 ) : null}
 
                 {actionError ? (
@@ -152,32 +201,24 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
 
           <View style={styles.actionRow}>
             <TouchableOpacity
-              style={[styles.closeButton, showPopulated && isParent && styles.closeButtonSplit, isRegenerating && styles.disabledButton]}
+              style={[styles.closeButton, showPopulated && canManageInvites && styles.closeButtonSplit, busy && styles.disabledButton]}
               onPress={handleClose}
-              disabled={isRegenerating}
+              disabled={busy}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel="Close invite family dialog"
-              accessibilityState={{ disabled: isRegenerating }}
             >
               <Text style={styles.closeButtonText}>Close</Text>
             </TouchableOpacity>
 
-            {showPopulated && isParent ? (
+            {showPopulated && canManageInvites ? (
               <TouchableOpacity
-                style={[styles.regenerateButton, isRegenerateDisabled && styles.disabledButton]}
-                onPress={handleRegenerate}
-                disabled={isRegenerateDisabled}
+                style={[styles.regenerateButton, currentRegenerateDisabled && styles.disabledButton]}
+                onPress={onRegenerateCurrent}
+                disabled={currentRegenerateDisabled}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: isRegenerateDisabled }}
-                accessibilityLabel={
-                  hasActivePin
-                    ? `Regenerate household pairing PIN available in ${formatCountdown(remainingSeconds)}`
-                    : 'Regenerate household pairing PIN'
-                }
               >
-                {isRegenerating ? (
+                {currentBusy ? (
                   <ActivityIndicator size="small" color={colors.textLight} />
                 ) : (
                   <Text style={styles.regenerateButtonText}>{regenerateLabel}</Text>
@@ -192,16 +233,22 @@ export const InviteFamilyModal = React.memo(function InviteFamilyModal({
 });
 
 const styles = StyleSheet.create({
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.overlay },
   modalCard: { width: '100%', maxWidth: 420, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   modalHeader: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.background },
   modalTitle: { fontSize: typography.fontSizes.lg, fontFamily: typography.fontFamily.mainSemiBold, color: colors.text, textAlign: 'center' },
   modalBody: { padding: spacing.md },
+  bodyContent: { gap: spacing.xs },
+  tabRow: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.xs },
+  tabChip: { flex: 1, minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  tabChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  tabText: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.xs, color: colors.textSecondary },
+  tabTextActive: { color: colors.primary },
   centerState: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md, gap: spacing.xs },
   stateBlock: { gap: spacing.xs },
   emptyTitle: { fontFamily: typography.fontFamily.mainSemiBold, fontSize: typography.fontSizes.base, color: colors.text },
   stateText: { fontFamily: typography.fontFamily.secondary, fontSize: typography.fontSizes.sm, color: colors.textSecondary, lineHeight: 20 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.xs, gap: spacing.sm },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2, gap: spacing.sm },
   infoLabel: { fontFamily: typography.fontFamily.secondaryMedium, fontSize: typography.fontSizes.sm, color: colors.textSecondary },
   infoValue: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.sm, color: colors.text, maxWidth: '60%', textAlign: 'right' },
   pinValue: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.sm, color: colors.primary, backgroundColor: colors.primarySoft, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: borderRadius.sm },
@@ -209,6 +256,9 @@ const styles = StyleSheet.create({
   mutedBadge: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.xs, color: colors.textSecondary, backgroundColor: colors.background, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: borderRadius.sm, borderWidth: 1, borderColor: colors.border },
   countdownText: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.xs, color: colors.primary },
   expiredText: { fontFamily: typography.fontFamily.secondarySemiBold, fontSize: typography.fontSizes.xs, color: colors.danger, textAlign: 'right', flexShrink: 1 },
+  qrBlock: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
+  shareBtn: { width: '100%', minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  shareBtnText: { fontFamily: typography.fontFamily.secondaryBold, fontSize: typography.fontSizes.sm, color: colors.primary },
   errorBox: { marginTop: spacing.xs, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: borderRadius.sm, padding: spacing.sm },
   errorText: { fontFamily: typography.fontFamily.secondaryMedium, fontSize: typography.fontSizes.xs, color: colors.danger },
   retryButton: { marginTop: spacing.sm, minHeight: 48, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },

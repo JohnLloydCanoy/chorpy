@@ -22,6 +22,8 @@ import { ChildLockScreen } from './src/screens/ChildLockScreen';
 import { EmergencyAlertModal } from './src/components/lock/EmergencyAlertModal';
 import { UnlockCelebrationModal } from './src/components/lock/UnlockCelebrationModal';
 import { acknowledgePanicAlert, subscribeToHouseholdPanicAlerts } from './src/services/panicAlertService';
+import { clearPushTokenForUser, registerAndSyncPushToken } from './src/services/pushTokenService';
+import { isGuardianRole } from './src/utils/roleUtils';
 import { PanicAlert } from './src/types';
 import HomeScreen from './src/screens/HomeScreen';
 import MyFamilyScreen from './src/screens/MyFamilyScreen';
@@ -68,7 +70,14 @@ function AppContent() {
   const wasLockedRef = useRef(false);
 
   useEffect(() => {
-    if (!isAuthenticated || isDemoMode || effectiveRole !== 'parent' || !profile?.household_id) {
+    if (!isAuthenticated || isDemoMode || !user?.id) {
+      return;
+    }
+    void registerAndSyncPushToken(user.id);
+  }, [isAuthenticated, isDemoMode, user?.id]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isDemoMode || !isGuardianRole(effectiveRole) || !profile?.household_id) {
       return;
     }
     return subscribeToHouseholdPanicAlerts(profile.household_id, (alert) => {
@@ -109,9 +118,12 @@ function AppContent() {
   }, [currentScreen]);
 
   const handleSignOut = useCallback(async () => {
+    if (user?.id && !isDemoMode) {
+      await clearPushTokenForUser(user.id);
+    }
     setDemoRole(null);
     await signOut();
-  }, [signOut]);
+  }, [isDemoMode, signOut, user?.id]);
 
   // 1. Initial App Loader / Demo Splash Screen
   if (isStartupOrDemo) {
