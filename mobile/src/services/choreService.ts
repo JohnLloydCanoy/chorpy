@@ -97,10 +97,9 @@ export const choreService = {
     return data as Chore;
   },
 
-  // Parent approves chore, deletes storage proof, and unlocks child devices if no active chores remain
+  // Parent approves chore and deletes storage proof; child devices unlock atomically via DB trigger
   async approveChore(
     choreId: string,
-    assignedChildId?: string,
     proofImageUrl?: string | null
   ): Promise<Chore> {
     const nowIso = new Date().toISOString();
@@ -118,28 +117,6 @@ export const choreService = {
     if (choreError) throw choreError;
 
     await deleteChoreProofPhoto(proofImageUrl);
-
-    if (assignedChildId) {
-      const { count, error: countError } = await supabase
-        .from('chores')
-        .select('id', { count: 'exact', head: true })
-        .eq('assigned_child_id', assignedChildId)
-        .in('status', ['pending', 'rejected']);
-
-      if (countError) throw countError;
-
-      if ((count ?? 0) === 0) {
-        const { error: deviceError } = await supabase
-          .from('devices')
-          .update({
-            lock_status: 'unlocked',
-            last_seen: new Date().toISOString(),
-          })
-          .eq('child_id', assignedChildId);
-
-        if (deviceError) throw deviceError;
-      }
-    }
 
     return data as Chore;
   },

@@ -183,7 +183,7 @@ export function useChoreProofActions({
         'approved',
         'Failed to approve chore. Changes were rolled back.',
         (target) =>
-          choreService.approveChore(target.id, target.assigned_child_id, target.proof_image_url)
+          choreService.approveChore(target.id, target.proof_image_url)
       ),
     [runReviewOptimistic]
   );
